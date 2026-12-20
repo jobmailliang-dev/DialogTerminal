@@ -29,8 +29,9 @@ class DialogTerminal {
             return
         }
         fg := Win32.Fg()
-        if fg && !this.IsFloater(fg) && !Win32.Iconic(fg)
+        if fg && !this.IsFloater(fg) && !Win32.Iconic(fg) && !Win32.IsDesktop(fg)
             this.floaterReturn := fg
+        Win32.MinimizeUnderDesktop()
         pt := Win32.CursorPos()
         this.anchorX := pt.x, this.anchorY := pt.y
         if !this.floaters.Length {
@@ -151,6 +152,7 @@ class DialogTerminal {
             return
         if Win32.ClassName(fg) = "#32768"
             return
+        Win32.MinimizeUnderDesktop()
         this.HideFloaters(false)
     }
 

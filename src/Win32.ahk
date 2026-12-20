@@ -22,6 +22,26 @@ class Win32 {
         return hwnd && DllCall("IsIconic", "ptr", hwnd)
     }
 
+    static IsDesktop(hwnd) {
+        cls := this.ClassName(hwnd)
+        return cls = "Progman" || cls = "WorkerW"
+    }
+
+    static MinimizeUnderDesktop() {
+        fg := this.Fg()
+        if !this.IsDesktop(fg)
+            return
+        list := []
+        h := DllCall("GetWindow", "ptr", fg, "uint", 2, "ptr")
+        while h {
+            if this.IsVisible(h) && !this.Iconic(h) && !(DllCall("GetWindowLong", "ptr", h, "int", -20) & 8)
+                list.Push(h)
+            h := DllCall("GetWindow", "ptr", h, "uint", 2, "ptr")
+        }
+        for h in list
+            DllCall("ShowWindow", "ptr", h, "int", 6)
+    }
+
     static CursorPos() {
         pt := Buffer(8), DllCall("GetCursorPos", "ptr", pt)
         return {x: NumGet(pt, "int"), y: NumGet(pt, 4, "int")}
