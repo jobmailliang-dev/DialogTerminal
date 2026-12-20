@@ -58,6 +58,11 @@ class Terminals {
         return true
     }
 
+    static CmdCwd(item) {
+        idx := this.CmdIndex(item)
+        return idx ? Proc.Cwd(item.tabs[idx].pid) : ""
+    }
+
     static NewTab(item, cmd := "", tool := "", tag := 0) {
         try WinActivate "ahk_id " item.hwnd
         if !WinWaitActive("ahk_id " item.hwnd, , 1)
@@ -67,7 +72,13 @@ class Terminals {
         if !wt || cls != "CASCADIA_HOSTING_WINDOW_CLASS"
             return 0
         wtPid := WinGetPID("ahk_id " item.hwnd)
-        arg := HostEnv.CmdKeep() (cmd != "" ? cmd : "title FastCmd #" tag)
+        dir := cmd != "" ? this.CmdCwd(item) : ""
+        if dir != "" {
+            if SubStr(dir, -1) = "\"
+                dir := StrLen(dir) = 3 ? dir "\" : RTrim(dir, "\")
+            dir := '-d "' dir '" '
+        }
+        arg := dir HostEnv.CmdKeep() (cmd != "" ? cmd : "title FastCmd #" tag)
         cmds := Proc.CmdPids()
         try Run('"' wt '" -w 0 new-tab ' arg)
         catch

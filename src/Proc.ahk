@@ -30,4 +30,36 @@ class Proc {
                 return true
         return false
     }
+
+    static Cwd(pid) {
+        if !pid
+            return ""
+        h := DllCall("OpenProcess", "uint", 0x410, "int", 0, "uint", pid, "ptr")
+        if !h
+            return ""
+        try {
+            pbi := Buffer(48, 0)
+            if DllCall("ntdll\NtQueryInformationProcess", "ptr", h, "int", 0, "ptr", pbi.Ptr, "uint", 48, "uint", 0, "int")
+                return ""
+            ptr := Buffer(8, 0)
+            if !this.ReadMem(h, NumGet(pbi, 8, "ptr") + 0x20, ptr, 8)
+                return ""
+            cur := Buffer(24, 0)
+            if !this.ReadMem(h, NumGet(ptr, "ptr") + 0x38, cur, 24)
+                return ""
+            len := NumGet(cur, 0, "ushort"), address := NumGet(cur, 8, "ptr")
+            if !len || !address || len > 65534
+                return ""
+            path := Buffer(len, 0)
+            if !this.ReadMem(h, address, path, len)
+                return ""
+            return StrGet(path, len // 2, "UTF-16")
+        } finally {
+            DllCall("CloseHandle", "ptr", h)
+        }
+    }
+
+    static ReadMem(h, address, buf, size) {
+        return DllCall("ReadProcessMemory", "ptr", h, "ptr", address, "ptr", buf.Ptr, "uptr", size, "uptr", 0)
+    }
 }
