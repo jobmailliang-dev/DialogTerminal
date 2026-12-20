@@ -29,7 +29,7 @@ class DialogTerminal {
             return
         }
         fg := Win32.Fg()
-        if fg && !this.IsFloater(fg)
+        if fg && !this.IsFloater(fg) && !Win32.Iconic(fg)
             this.floaterReturn := fg
         pt := Win32.CursorPos()
         this.anchorX := pt.x, this.anchorY := pt.y
@@ -347,7 +347,7 @@ class DialogTerminal {
         for item in this.floaters
             try WinHide "ahk_id " item.hwnd
         hwnd := this.floaterReturn
-        if restoreFocus && hwnd && Win32.IsWindow(hwnd) && Win32.IsVisible(hwnd)
+        if restoreFocus && hwnd && Win32.IsWindow(hwnd) && Win32.IsVisible(hwnd) && !Win32.Iconic(hwnd)
             try WinActivate "ahk_id " hwnd
     }
 

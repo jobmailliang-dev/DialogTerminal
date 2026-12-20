@@ -18,6 +18,10 @@ class Win32 {
         return hwnd && DllCall("IsWindowVisible", "ptr", hwnd)
     }
 
+    static Iconic(hwnd) {
+        return hwnd && DllCall("IsIconic", "ptr", hwnd)
+    }
+
     static CursorPos() {
         pt := Buffer(8), DllCall("GetCursorPos", "ptr", pt)
         return {x: NumGet(pt, "int"), y: NumGet(pt, 4, "int")}
