@@ -1,0 +1,418 @@
+; Copyright (C) 2026 lei.liang
+#Requires AutoHotkey v2.0
+
+class DialogTerminal {
+    __New() {
+        Win32.EnableDpiAwareness()
+        this.scale := A_ScreenDPI / 96
+        this.floaters := [], this.floatersHidden := false, this.floaterSeq := 0
+        this.lastFloater := 0, this.floaterReturn := 0
+        this.anchorX := 0, this.anchorY := 0, this.sawFloater := false, this.focusGrace := 0, this.followMouse := false
+        this.watchFn := ObjBindMethod(this, "WatchFloaters")
+        this.scroll := ScrollPanel(ObjBindMethod(this, "LayoutFloaters"))
+        this.menu := ToolMenu(ObjBindMethod(this, "OnMenuPick"), ObjBindMethod(this, "OnMenuChecked"), ObjBindMethod(this, "FocusFloater"))
+        this.tray := Tray(this)
+        HostEnv.Sanitize()
+    }
+
+    Start(*) {
+        Hotkey "^!a", ObjBindMethod(this, "OpenFloater")
+        Hotkey "^!m", ObjBindMethod(this, "ToggleFollow")
+        this.exitFn := ObjBindMethod(this, "Shutdown")
+        OnExit this.exitFn
+        this.tray.Build()
+    }
+
+    OpenFloater(*) {
+        if this.FloaterShown() {
+            this.HideFloaters()
+            return
+        }
+        fg := Win32.Fg()
+        if fg && !this.IsFloater(fg)
+            this.floaterReturn := fg
+        pt := Win32.CursorPos()
+        this.anchorX := pt.x, this.anchorY := pt.y
+        if !this.floaters.Length {
+            this.floatersHidden := false
+            this.AddFloater()
+            return
+        }
+        this.ShowFloaters()
+    }
+
+    AddFloater(*) {
+        this.NewFloater()
+    }
+
+    NewFloater() {
+        if this.floatersHidden
+            return
+        SetTimer this.watchFn, 0
+        this.focusGrace := A_TickCount + Config.FocusGraceMs
+        this.floaterSeq++
+        s := this.scale, n := this.floaterSeq, w := Round(Config.DefaultSize * s), h := w
+        la := Terminals.Spawn(n)
+        if !la {
+            if this.FloaterShown()
+                SetTimer this.watchFn, this.TimerInterval()
+            return
+        }
+        WinSetAlwaysOnTop true, "ahk_id " la.hwnd
+        tab := {bound: "", tool: "命令提示符", cmd: "", launched: false, pid: la.pid, runAt: 0}
+        item := {hwnd: la.hwnd, w: w, h: h, x: "", y: "", tabs: [tab], active: 1}
+        this.floaters.Push(item)
+        this.LayoutFloaters()
+        try WinActivate "ahk_id " la.hwnd
+        if Win32.Fg() = la.hwnd
+            this.sawFloater := true
+        SetTimer this.watchFn, this.TimerInterval()
+        return item
+    }
+
+    TimerInterval() => this.followMouse ? Config.FollowInterval : Config.WatchInterval
+
+    ActiveFloater() {
+        fg := Win32.Fg()
+        for item in this.floaters
+            if item.hwnd = fg
+                return item
+        for item in this.floaters
+            if item = this.lastFloater
+                return item
+        return this.floaters.Length ? this.floaters[1] : 0
+    }
+
+    PickFloater(*) {
+        if this.menu.open {
+            this.menu.Close(true)
+            return
+        }
+        if !this.FloaterShown()
+            return
+        item := this.ActiveFloater()
+        if !item
+            return
+        Terminals.Sync(item)
+        this.menu.Show(item, Tools.Available(), this.scale)
+    }
+
+    OnMenuPick(tool, item, *) {
+        Terminals.LaunchTool(item, tool, this.floaterSeq)
+    }
+
+    OnMenuChecked(item, tool) {
+        return Terminals.Checked(item, tool)
+    }
+
+    MenuNav(step, *) {
+        this.menu.Nav(step)
+    }
+
+    MenuKey(n, *) {
+        this.menu.Key(n)
+    }
+
+    MenuActive() {
+        return this.menu.Active()
+    }
+
+    ToggleFollow(*) {
+        this.followMouse := !this.followMouse
+        this.tray.SetFollow(this.followMouse)
+        if !this.FloaterShown()
+            return
+        if this.followMouse {
+            for item in this.floaters
+                item.x := "", item.y := ""
+            this.LayoutFloaters()
+        }
+        SetTimer this.watchFn, this.TimerInterval()
+    }
+
+    WatchFloaters(*) {
+        if this.floatersHidden || !this.floaters.Length
+            return
+        fg := Win32.Fg()
+        if this.menu.open {
+            if !this.menu.ready || this.menu.IsForeground()
+                return
+            this.menu.Close(false)
+        }
+        for item in this.floaters {
+            if item.hwnd = fg {
+                this.lastFloater := item, this.sawFloater := true
+                if this.followMouse && this.scroll.max <= 0
+                    this.LayoutFloaters()
+                return
+            }
+        }
+        if !this.sawFloater && A_TickCount < this.focusGrace
+            return
+        if Win32.ClassName(fg) = "#32768"
+            return
+        this.HideFloaters(false)
+    }
+
+    LayoutFloaters(*) {
+        this.PruneFloaters()
+        n := this.floaters.Length
+        if !n || this.floatersHidden
+            return
+        px := this.anchorX, py := this.anchorY
+        if this.followMouse {
+            p := Win32.CursorPos()
+            px := p.x, py := p.y
+        }
+        s := this.scale, w := this.floaters[1].w, h := this.floaters[1].h, gap := Round(Config.GridGap * s)
+        work := Win32.MonitorAt(px, py)
+        geo := Layout.Compute(n, w, h, gap, work, px, py, s, this.scroll.pos)
+        if geo.scrollMax > 0 {
+            this.scroll.Show(geo.x0 + geo.gridW + Round(Config.ScrollbarGap * s), work.right, work.top
+                , work.bottom - work.top, s, geo.scrollMax, geo.scroll, geo.scrollStep)
+        } else {
+            this.scroll.Reset()
+            this.scroll.Hide()
+            if this.followMouse {
+                if this.HoverFloaters(px, py)
+                    return
+                this.anchorX := px, this.anchorY := py
+            }
+        }
+        for i, item in this.floaters {
+            cell := Layout.Cell(geo, i, w, h, gap)
+            if cell.x = item.x && cell.y = item.y
+                continue
+            item.x := cell.x, item.y := cell.y
+            this.PlaceFloater(item)
+        }
+    }
+
+    HoverFloaters(px, py) {
+        for item in this.floaters {
+            if item.x = ""
+                return false
+            if px >= item.x && px < item.x + item.w && py >= item.y && py < item.y + item.h
+                return true
+        }
+        return false
+    }
+
+    ScrollFloaters(step, *) {
+        if !this.FloaterShown() || this.scroll.max <= 0
+            return
+        this.scroll.ScrollBy(step)
+    }
+
+    FloaterScrollHover() {
+        return this.scroll.Hover()
+    }
+
+    RevealFloater(item) {
+        if this.scroll.max <= 0 || !Win32.IsWindow(item.hwnd)
+            return
+        WinGetPos &x, &y, &w, &h, "ahk_id " item.hwnd
+        if !h
+            return
+        if y < this.scroll.top
+            this.scroll.pos := this.scroll.pos + (y - this.scroll.top)
+        else if y + h > this.scroll.bottom
+            this.scroll.pos := this.scroll.pos + (y + h - this.scroll.bottom)
+        else
+            return
+        this.LayoutFloaters()
+    }
+
+    PruneFloaters() {
+        keep := []
+        for item in this.floaters {
+            if Win32.IsWindow(item.hwnd)
+                keep.Push(item)
+            else if item = this.lastFloater
+                this.lastFloater := 0
+        }
+        this.floaters := keep
+        if !this.floaters.Length {
+            SetTimer this.watchFn, 0
+            this.menu.Close(false)
+            this.floatersHidden := false
+            this.scroll.Reset(), this.scroll.Hide()
+        }
+    }
+
+    PlaceFloater(item) {
+        if !Win32.IsWindow(item.hwnd)
+            return
+        Win32.Place(item.hwnd, item.x, item.y, item.w, item.h)
+        try
+            WinGetPos &ax, &ay, &aw, &ah, "ahk_id " item.hwnd
+        catch
+            return
+        if aw > 0 && ah > 0
+            item.w := aw, item.h := ah
+    }
+
+    IsFloater(hwnd) {
+        for item in this.floaters
+            if item.hwnd = hwnd
+                return true
+        return false
+    }
+
+    FloaterActive() {
+        return this.IsFloater(Win32.Fg())
+    }
+
+    FloaterShown() {
+        return this.floaters.Length > 0 && !this.floatersHidden
+    }
+
+    ZoomFloaters(step, *) {
+        if !this.floaters.Length || this.floatersHidden
+            return
+        factor := step > 0 ? 1.1 : 1 / 1.1
+        s := this.scale, w := Max(Round(Config.MinWidth * s), Round(this.floaters[1].w * factor)), h := Max(Round(Config.MinHeight * s), Round(this.floaters[1].h * factor))
+        for item in this.floaters
+            item.w := w, item.h := h, item.x := "", item.y := ""
+        this.LayoutFloaters()
+    }
+
+    MoveFloater(dir, *) {
+        if this.floaters.Length < 2
+            return
+        active := Win32.Fg(), cur := 0, pos := Map()
+        for item in this.floaters {
+            if !Win32.IsWindow(item.hwnd)
+                continue
+            WinGetPos &x, &y, &w, &h, "ahk_id " item.hwnd
+            if !w || !h
+                continue
+            pos[item.hwnd] := [x + w / 2, y + h / 2]
+            if item.hwnd = active
+                cur := item
+        }
+        if !cur
+            return
+        cx := pos[cur.hwnd][1], cy := pos[cur.hwnd][2]
+        best := 0, bestScore := 0
+        for item in this.floaters {
+            if item = cur || !pos.Has(item.hwnd)
+                continue
+            dx := pos[item.hwnd][1] - cx, dy := pos[item.hwnd][2] - cy
+            if dir = "up"
+                d := -dy, p := Abs(dx)
+            else if dir = "down"
+                d := dy, p := Abs(dx)
+            else if dir = "left"
+                d := -dx, p := Abs(dy)
+            else
+                d := dx, p := Abs(dy)
+            if d <= 0 || d < p
+                continue
+            score := d + p * 2
+            if !best || score < bestScore
+                best := item, bestScore := score
+        }
+        if best {
+            this.FocusFloater(best)
+            this.RevealFloater(best)
+        }
+    }
+
+    FocusFloater(item) {
+        hwnd := item.hwnd
+        try WinActivate "ahk_id " hwnd
+        if !WinWaitActive("ahk_id " hwnd, , 0.15) {
+            try DllCall("SwitchToThisWindow", "ptr", hwnd, "int", 1)
+            WinWaitActive "ahk_id " hwnd, , 0.15
+        }
+        if Win32.Fg() = hwnd
+            this.lastFloater := item
+    }
+
+    HideFloaters(restoreFocus := true) {
+        this.menu.Close(false)
+        if !this.floaters.Length || this.floatersHidden
+            return
+        SetTimer this.watchFn, 0
+        this.PruneFloaters()
+        if !this.floaters.Length
+            return
+        fg := Win32.Fg()
+        for item in this.floaters
+            if item.hwnd = fg
+                this.lastFloater := item
+        this.floatersHidden := true, this.sawFloater := false
+        this.scroll.Hide()
+        for item in this.floaters
+            try WinHide "ahk_id " item.hwnd
+        hwnd := this.floaterReturn
+        if restoreFocus && hwnd && Win32.IsWindow(hwnd) && Win32.IsVisible(hwnd)
+            try WinActivate "ahk_id " hwnd
+    }
+
+    ShowFloaters() {
+        if !this.floaters.Length || !this.floatersHidden
+            return
+        this.PruneFloaters()
+        if !this.floaters.Length
+            return
+        this.floatersHidden := false, this.sawFloater := false, this.focusGrace := A_TickCount + Config.FocusGraceMs
+        for item in this.floaters {
+            if this.followMouse
+                item.x := "", item.y := ""
+            try WinShow "ahk_id " item.hwnd
+        }
+        this.LayoutFloaters()
+        item := this.lastFloater ? this.lastFloater : this.floaters[1]
+        try WinActivate "ahk_id " item.hwnd
+        if Win32.Fg() = item.hwnd
+            this.sawFloater := true
+        SetTimer this.watchFn, this.TimerInterval()
+    }
+
+    CloseFloater(item := 0) {
+        idx := 0
+        if IsObject(item) {
+            for i, it in this.floaters
+                if it = item
+                    idx := i
+        } else {
+            active := Win32.Fg()
+            for i, it in this.floaters
+                if it.hwnd = active
+                    idx := i
+            if !idx
+                idx := this.floaters.Length
+        }
+        if !idx
+            return
+        it := this.floaters.RemoveAt(idx)
+        if it = this.lastFloater
+            this.lastFloater := 0
+        Win32.Close(it.hwnd)
+        if !this.floaters.Length {
+            SetTimer this.watchFn, 0
+            this.menu.Close(false)
+            this.floatersHidden := false
+            this.scroll.Reset(), this.scroll.Hide()
+            return
+        }
+        if !this.floatersHidden
+            try WinActivate "ahk_id " this.floaters[Min(idx, this.floaters.Length)].hwnd
+    }
+
+    CloseFloaters(*) {
+        SetTimer this.watchFn, 0
+        this.menu.Close(false)
+        list := this.floaters, this.floaters := [], this.floatersHidden := false, this.lastFloater := 0
+        this.scroll.Reset(), this.scroll.Hide()
+        for item in list
+            Win32.Close(item.hwnd)
+    }
+
+    Shutdown(*) {
+        this.CloseFloaters()
+        this.scroll.Destroy()
+    }
+}

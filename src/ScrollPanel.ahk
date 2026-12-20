@@ -1,0 +1,77 @@
+; Copyright (C) 2026 lei.liang
+#Requires AutoHotkey v2.0
+
+class ScrollPanel {
+    __New(onChange) {
+        this.onChange := onChange
+        this.gui := 0, this.bar := 0, this.visible := false
+        this.rect := [0, 0, 0, 0], this.top := 0, this.bottom := 0
+        this.pos := 0, this.max := 0, this.step := 0
+    }
+
+    Show(x, workRight, top, viewH, s, max, pos, step) {
+        sbW := Round(Config.ScrollbarWidth * s)
+        if !this.gui {
+            this.gui := Gui("+AlwaysOnTop -Caption +ToolWindow -DPIScale +E0x08000000", Config.Name "Scroll")
+            this.gui.BackColor := "202020"
+            this.bar := DllCall("CreateWindowEx", "uint", 0, "str", "SCROLLBAR", "ptr", 0, "uint", 0x50000001
+                , "int", 0, "int", 0, "int", sbW, "int", viewH, "ptr", this.gui.Hwnd, "ptr", 0, "ptr", 0, "ptr", 0, "ptr")
+            OnMessage 0x115, ObjBindMethod(this, "OnScroll")
+        }
+        this.max := max, this.pos := pos, this.step := step
+        x := Min(workRight - sbW - 2, x)
+        this.rect := [x, top, sbW, viewH], this.top := top, this.bottom := top + viewH
+        this.gui.Move(x, top, sbW, viewH)
+        DllCall("MoveWindow", "ptr", this.bar, "int", 0, "int", 0, "int", sbW, "int", viewH, "int", 1)
+        si := Buffer(28, 0)
+        NumPut("uint", 28, "uint", 0x7, "int", 0, "int", max + viewH - 1, "uint", viewH, "int", pos, si)
+        DllCall("SetScrollInfo", "ptr", this.bar, "int", 2, "ptr", si, "int", 1)
+        if !this.visible
+            this.gui.Show("NoActivate")
+        this.visible := true
+        Win32.TopMost(this.gui.Hwnd)
+    }
+
+    Hide() {
+        if this.visible && this.gui
+            this.gui.Hide()
+        this.visible := false
+    }
+
+    Reset() {
+        this.pos := 0, this.max := 0, this.step := 0
+    }
+
+    ScrollBy(delta) {
+        if this.max <= 0
+            return
+        this.pos := Max(0, Min(this.pos + delta * this.step, this.max))
+        fn := this.onChange
+        fn()
+    }
+
+    Hover() {
+        if !this.visible || !this.rect[3]
+            return false
+        p := Win32.CursorPos(), r := this.rect
+        return p.x >= r[1] && p.x < r[1] + r[3] && p.y >= r[2] && p.y < r[2] + r[4]
+    }
+
+    OnScroll(wParam, lParam, msg, hwnd) {
+        if !this.bar || lParam != this.bar
+            return
+        code := wParam & 0xFFFF
+        if code = 4 || code = 5
+            this.pos := (wParam >> 16) & 0xFFFF
+        else
+            this.pos := DllCall("GetScrollPos", "ptr", this.bar, "int", 2)
+        fn := this.onChange
+        fn()
+        return 0
+    }
+
+    Destroy() {
+        if this.gui
+            try this.gui.Destroy()
+    }
+}

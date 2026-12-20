@@ -1,0 +1,177 @@
+# DialogTerminal
+
+[![GitHub](https://img.shields.io/badge/GitHub-jobmailliang--dev-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/jobmailliang-dev)
+
+基于 AutoHotkey v2 的 Windows 终端弹窗工具：一个快捷键唤出多个终端浮窗，按网格自动排列，支持位置切换、缩放、滚动，以及在当前浮窗内通过 `Ctrl+P` 直接启动和切换常见 TUI 编程工具（Claude Code、Codex、OpenCode 等）。
+
+![DialogTerminal 示例](example.png)
+
+## 功能特性
+
+- **一键唤出**：`Ctrl+Alt+A` 显示/隐藏终端浮窗；首次自动创建，之后沿用已有终端。
+- **多终端浮窗**：`Ctrl+N` 新增、`Ctrl+W` 关闭，每个浮窗都是一个独立的终端窗口，默认正方形 `540×540`（按屏幕 DPI 缩放），按可用宽度自动排布网格。
+- **Windows Terminal 优先**：检测到 `wt.exe` 时使用 Windows Terminal，否则自动回退系统控制台（conhost）。
+- **Clink 自动启用**：检测到系统安装 Clink 时，命令提示符自动加载 Clink（保留注册表 AutoRun）。
+- **位置切换**：`Ctrl+方向键` 按浮窗的实际空间位置切换到相邻浮窗，超出一屏时自动滚动到可见区域。
+- **缩放**：`Ctrl+Shift+=` / `Ctrl+Shift+-` 统一放大或缩小全部浮窗。
+- **Ctrl+P 工具面板**：在当前浮窗内选择或切换 TUI 工具，每个工具与一个终端标签页一对一绑定；支持数字键直达、`Esc` 关闭、再次按 `Ctrl+P` 关闭。
+- **鼠标跟随（可选）**：`Ctrl+Alt+M` 开启后浮窗跟随鼠标移动，鼠标进入浮窗区域时暂停跟随；默认关闭，只在显示时定位一次。
+- **失焦自动隐藏**：点击其他窗口后浮窗自动隐藏且不抢回焦点，再次 `Ctrl+Alt+A` 唤起并聚焦上次激活的浮窗。
+- **滚动条**：网格总高度超出屏幕时右侧显示原生垂直滚动条，支持拖动、点击以及悬停在滚动条上滚轮滚动。
+- **环境隔离**：启动时清理从宿主进程继承的 `NO_COLOR`、`CLAUDE*`、`ANTHROPIC_*`、`TERM` 等环境变量，避免 TUI 工具失去配色或带上嵌套会话标记。
+- **托盘菜单**：显示/隐藏、跟随鼠标、开机启动、使用说明、重启、退出。
+
+## 环境要求
+
+- Windows 10 / Windows 11
+- [AutoHotkey v2.0](https://www.autohotkey.com/)（**64 位**）
+- 推荐安装 [Windows Terminal](https://aka.ms/terminal)（多标签页与 `Ctrl+P` 工具绑定依赖它）
+- 可选：[Clink](https://chrisant996.github.io/clink/)（命令提示符增强）
+
+不需要 PowerShell、Python、Node.js 或任何第三方 DLL。
+
+## 快速开始
+
+1. 安装 AutoHotkey v2.0（64 位）。
+2. 下载或克隆本仓库，保持目录结构完整（入口脚本会通过 `src\` 加载模块）。
+3. 双击运行 `DialogTerminal.ahk`。
+4. 按 `Ctrl+Alt+A` 打开终端浮窗。
+
+也可以在托盘图标右键菜单中选择「开机启动」，脚本会写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\DialogTerminal`（脚本未编译时通过 `AutoHotkey64.exe` 启动）。
+
+## 快捷键
+
+| 快捷键 | 作用域 | 功能 |
+|---|---|---|
+| `Ctrl+Alt+A` | 全局 | 显示/隐藏测试浮窗；不存在时创建第一个浮窗；隐藏后再次唤起沿用已有终端并在当前鼠标位置定位 |
+| `Ctrl+Alt+M` | 全局 | 开启/关闭浮窗跟随鼠标（默认关闭） |
+| `Ctrl+N` | 浮窗显示时 | 新增一个浮窗 |
+| `Ctrl+W` | 浮窗显示时 | 关闭当前激活的浮窗；全部关闭后自动隐藏 |
+| `Ctrl+方向键` | 浮窗激活时 | 按空间位置切换到对应方向的相邻浮窗，目标在屏幕外时自动滚动 |
+| `Ctrl+Shift+=` / `Ctrl+Shift+-` | 浮窗激活时 | 放大 / 缩小全部浮窗 |
+| `Ctrl+P` | 浮窗显示时 | 在当前浮窗内弹出工具面板；再次按下或按 `Esc` 关闭 |
+| `Up` / `Down` | 工具面板打开时 | 移动面板焦点 |
+| `1`–`9`（含小键盘） | 工具面板打开时 | 直接选择并跳转到对应编号的终端项 |
+| 滚轮 | 鼠标悬停在滚动条上 | 上下滚动浮窗网格 |
+
+## 使用说明
+
+### 浮窗与终端
+
+- 每个浮窗是一个独立的终端窗口，创建后置顶显示。网格列数按当前显示器的工作区宽度计算，间距为 `8 × DPI 缩放`。
+- 鼠标跟随关闭时，浮窗在显示瞬间按鼠标位置定位一次后保持不动；开启跟随后（`Ctrl+Alt+M`）持续跟随鼠标，鼠标进入任一浮窗区域时暂停，避免遮挡。
+- 浮窗失去焦点（例如点击其他窗口）时自动隐藏，不抢焦点；`Ctrl+Alt+A` 重新显示时按当前鼠标位置重新排布并激活上次激活的浮窗。
+- 浮窗高度超出屏幕时显示右侧滚动条，网格固定为顶部居中布局。
+
+### Ctrl+P 工具面板
+
+- 面板固定首项为「命令提示符 (cmd)」，其后是扫描 `PATH` 检测到的 TUI 工具：`claude`、`codex`、`opencode`、`pi`、`gemini`、`qwen`、`cursor-agent`、`aider`、`crush`、`goose`、`amp`、`droid`。
+- 面板只操作当前激活浮窗内的标签页：
+  - 每个工具与该浮窗内的一个标签页一对一绑定，可以同时运行多个工具，面板中同时显示 ✓ 与「运行中」。
+  - 选择未绑定的工具时，直接在 Windows Terminal 中新建标签页执行命令（如 `wt -w 0 new-tab cmd.exe /k claude`），不经过「先开命令行再输入命令」。
+  - 选择已勾选的工具时直接切换到对应标签页，不重复执行命令。
+  - 选择 cmd 时切换到默认命令提示符标签页。
+- 当工具进程退出、标签页回到命令提示符后，会自动取消勾选；再次选择该工具会关闭原来的提示符标签页并重新直接执行命令。
+- 手动关闭的标签页会从绑定中自动移除。
+- 面板会贴近当前浮窗显示并限制在显示器工作区内；点击面板外区域或切换到其他窗口时自动关闭面板并隐藏浮窗。
+
+### 终端细节
+
+- 启动命令为 `cmd.exe /k ...`；系统存在 Clink 时省略 `/d`，由 cmd 的 AutoRun 自动加载 Clink。
+- 关闭标签页的按键读取 Windows Terminal `settings.json` 中的 `Terminal.ClosePane` / `Terminal.CloseTab` 配置（未找到时回退为 `Ctrl+Shift+W`）。
+
+## 配置
+
+主要参数集中在 `src/Config.ahk`：
+
+| 配置项 | 默认值 | 说明 |
+|---|---|---|
+| `Name` | `DialogTerminal` | 程序名，用于窗口标题、开机启动键名等 |
+| `DefaultSize` | `540` | 浮窗默认边长（逻辑像素，按 DPI 缩放） |
+| `MinWidth` / `MinHeight` | `200` / `140` | 缩放下限 |
+| `GridGap` | `8` | 浮窗网格间距 |
+| `WatchInterval` | `50` | 普通监听定时器周期（毫秒） |
+| `FollowInterval` | `32` | 跟随鼠标定时器周期（毫秒） |
+| `FocusGraceMs` | `1500` | 新浮窗/恢复显示后的焦点宽限时间 |
+| `ScrollbarWidth` / `ScrollbarGap` | `17` / `6` | 滚动条宽度与预留间距 |
+| `TrayTip` | `DialogTerminal 终端浮窗` | 托盘提示文字 |
+| `StartupKey` | `DialogTerminal` | 开机启动注册表值名 |
+
+工具列表在 `src/Tools.ahk` 的 `Tools.Catalog` 中维护，格式为 `["显示名称", "命令"]`。新增工具只需添加一项，例如：
+
+```ahk
+["MyTool", "mytool"]
+```
+
+## 项目结构
+
+```
+DialogTerminal/
+├── DialogTerminal.ahk        # 入口：加载模块、初始化应用、注册全局快捷键
+├── src/
+│   ├── Config.ahk            # 全局配置常量
+│   ├── Win32.ahk             # Win32 API 封装（前台窗口、光标、显示器、窗口操作）
+│   ├── Proc.ahk              # 进程快照与查询
+│   ├── HostEnv.ahk           # 环境清理、PATH 工具检测、Clink / WT 路径、关闭标签按键解析
+│   ├── Tools.ahk             # TUI 工具目录与可用工具筛选
+│   ├── Terminals.ahk         # 终端启动、标签页生命周期、工具绑定与同步
+│   ├── Layout.ahk            # 纯几何计算：网格列数、滚动范围与浮窗坐标
+│   ├── ScrollPanel.ahk       # 原生垂直滚动条窗口与滚动消息处理
+│   ├── ToolMenu.ahk          # Ctrl+P 工具面板 GUI
+│   ├── Tray.ahk              # 托盘菜单、开机启动、使用说明
+│   └── DialogTerminal.ahk    # 核心控制器：浮窗管理、显示/隐藏、切换、缩放、跟随、监听
+├── .gitignore
+└── README.md
+```
+
+模块划分原则：
+
+- `Layout`、`HostEnv`、`Proc`、`Win32` 等为无状态或纯工具模块，便于单测与复用。
+- `Terminals` 负责终端与标签页领域逻辑；`ToolMenu`、`ScrollPanel`、`Tray` 各自封装 UI 与状态，通过回调与控制器解耦。
+- `DialogTerminal` 只做编排：维护浮窗列表、定时监听、协调布局/菜单/滚动条。
+
+## 开发与验证
+
+### 语法检查
+
+```powershell
+& 'C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe' /Validate '.\DialogTerminal.ahk'
+```
+
+### 运行时验证
+
+脚本会创建真实的 Windows Terminal 测试浮窗。改动后需要运行 `DialogTerminal.ahk` 并在桌面上实际验证：
+
+- 显示/隐藏与失焦自动隐藏、重新唤起后聚焦上次激活的浮窗
+- 多浮窗排布、`Ctrl+方向键` 切换、缩放、滚动条与滚轮
+- `Ctrl+P` 面板：打开/关闭、数字键选择、工具标签页启动与退出回退
+- `Ctrl+Alt+M` 鼠标跟随与悬停暂停
+
+临时测试脚本请放在仓库外部，不提交到版本库。
+
+### 代码约定
+
+- 仅使用 AutoHotkey v2.0 语法与标准库，不引入第三方依赖。
+- 类名与文件名保持一致；公开方法保持语义清晰，UI 状态封装在对应模块内。
+- 纯计算逻辑优先放入无副作用函数（如 `Layout.Compute`、`Layout.Cell`），便于回归验证。
+- 提交信息保持简短明确，说明改动目的与影响范围。
+
+## 已知限制
+
+- 多标签页与 `Ctrl+P` 工具绑定依赖 Windows Terminal；回退到 conhost 时只支持单终端浮窗，无法新建标签页。
+- 仅实现垂直滚动；单行浮窗总宽度超出屏幕时无法横向滚动（当前列数已按屏幕宽度限制，通常不会触发）。
+- 目前快捷键为内置固定值，尚不支持配置文件自定义。
+- 仅在 Windows 10/11 与 AutoHotkey v2.0 64 位环境下测试。
+
+## Roadmap
+
+- 可配置的快捷键与工具列表（配置文件 / 设置界面）
+- 多显示器下的布局优化与横向滚动
+- 更细粒度的工具状态显示（运行中 / 已退出 / 未安装）
+- 发布编译版 `DialogTerminal.exe` 与 GitHub Releases 自动构建
+
+## 许可证
+
+本项目采用 [GNU General Public License v2.0 or later](LICENSE)（`GPL-2.0-or-later`）授权，完整条款见根目录 [LICENSE](LICENSE)。
+
+通过 Ahk2Exe 编译发布的 `DialogTerminal.exe` 内嵌 AutoHotkey v2 解释器（同样以 GPL-2.0-or-later 授权），整体按 GPL-2.0-or-later 分发。每个 Release 同时提供对应版本的完整源码、本许可证及 AutoHotkey 解释器源码获取方式（<https://github.com/AutoHotkey/AutoHotkey>）。

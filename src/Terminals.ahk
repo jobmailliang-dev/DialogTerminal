@@ -1,0 +1,190 @@
+; Copyright (C) 2026 lei.liang
+#Requires AutoHotkey v2.0
+
+class Terminals {
+    static Sync(item) {
+        alive := Map(), parents := Map()
+        for p in Proc.Snapshot() {
+            alive[p.pid] := true
+            if p.name != "conhost.exe"
+                parents[p.ppid] := true
+        }
+        keep := []
+        for tab in item.tabs {
+            if tab.pid && !alive.Has(tab.pid)
+                continue
+            if tab.cmd != "" && tab.launched && tab.pid && A_TickCount - tab.runAt >= 1500 && !parents.Has(tab.pid)
+                tab.cmd := "", tab.launched := false
+            keep.Push(tab)
+        }
+        if keep.Length != item.tabs.Length {
+            item.tabs := keep
+            item.active := Max(1, Min(item.active, item.tabs.Length))
+        }
+    }
+
+    static Checked(item, t) {
+        for tab in item.tabs {
+            if t[2] = "" {
+                if tab.bound = "" && tab.cmd = ""
+                    return true
+            } else if tab.bound = t[2] && tab.cmd = t[2] && tab.launched
+                return true
+        }
+        return false
+    }
+
+    static CmdIndex(item) {
+        for i, tab in item.tabs
+            if tab.bound = ""
+                return i
+        return 0
+    }
+
+    static Activate(item, idx) {
+        if idx < 1 || idx > item.tabs.Length
+            return false
+        try WinActivate "ahk_id " item.hwnd
+        if !WinWaitActive("ahk_id " item.hwnd, , 1)
+            return false
+        if idx <= 8
+            Send("!" . idx)
+        else if idx = item.tabs.Length
+            Send("!9")
+        else
+            return false
+        Sleep 150
+        item.active := idx
+        return true
+    }
+
+    static NewTab(item, cmd := "", tool := "", tag := 0) {
+        try WinActivate "ahk_id " item.hwnd
+        if !WinWaitActive("ahk_id " item.hwnd, , 1)
+            return 0
+        wt := HostEnv.WtPath()
+        try cls := WinGetClass("ahk_id " item.hwnd)
+        if !wt || cls != "CASCADIA_HOSTING_WINDOW_CLASS"
+            return 0
+        wtPid := WinGetPID("ahk_id " item.hwnd)
+        arg := HostEnv.CmdKeep() (cmd != "" ? cmd : "title FastCmd #" tag)
+        cmds := Proc.CmdPids()
+        try Run('"' wt '" -w 0 new-tab ' arg)
+        catch
+            return 0
+        pid := 0, fallback := 0
+        Loop 80 {
+            Sleep 25
+            for p in Proc.Snapshot()
+                if p.name = "cmd.exe" && !cmds.Has(p.pid) {
+                    if p.ppid = wtPid {
+                        pid := p.pid
+                        break
+                    }
+                    if !fallback
+                        fallback := p.pid
+                }
+            if pid
+                break
+        }
+        if !pid
+            pid := fallback
+        if !pid
+            return 0
+        tab := {bound: cmd, tool: cmd = "" ? "命令提示符" : tool, cmd: cmd, launched: cmd != "", pid: pid, runAt: cmd != "" ? A_TickCount : 0}
+        item.tabs.Push(tab)
+        item.active := item.tabs.Length
+        Sleep 300
+        return tab
+    }
+
+    static LaunchTool(item, tool, tag := 0) {
+        if !IsObject(item) || !Win32.IsWindow(item.hwnd)
+            return
+        this.Sync(item)
+        if tool[2] = "" {
+            idx := this.CmdIndex(item)
+            if idx
+                this.Activate(item, idx)
+            else
+                this.NewTab(item, "", "", tag)
+            return
+        }
+        idx := 0, tab := 0
+        for i, tb in item.tabs
+            if tb.bound = tool[2] {
+                idx := i, tab := tb
+                break
+            }
+        if tab && tab.launched && tab.cmd = tool[2] {
+            this.Activate(item, idx)
+            return
+        }
+        if this.NewTab(item, tool[2], tool[1], tag) && tab
+            this.CloseTab(item, idx)
+    }
+
+    static CloseTab(item, idx) {
+        if !this.Activate(item, idx)
+            return
+        tab := item.tabs[idx]
+        Send(HostEnv.CloseKey())
+        closed := false
+        Loop 20 {
+            Sleep 50
+            if !Proc.IsAlive(tab.pid) {
+                closed := true
+                break
+            }
+        }
+        if idx < 1 || idx > item.tabs.Length
+            return
+        if !closed {
+            tab.bound := "", tab.tool := "命令提示符", tab.cmd := "", tab.launched := false
+            this.Activate(item, item.tabs.Length)
+            return
+        }
+        item.tabs.RemoveAt(idx)
+        item.active := item.tabs.Length
+        this.Activate(item, item.tabs.Length)
+    }
+
+    static Spawn(n) {
+        arg := HostEnv.CmdKeep() "title FastCmd #" n
+        tries := [["conhost.exe " arg, "ConsoleWindowClass"]]
+        wt := HostEnv.WtPath()
+        if wt
+            tries.InsertAt(1, ['"' wt '" -w new ' arg, "CASCADIA_HOSTING_WINDOW_CLASS"])
+        for t in tries {
+            before := WinGetList("ahk_class " t[2])
+            cmds := Proc.CmdPids()
+            try Run(t[1])
+            catch
+                continue
+            Loop 80 {
+                Sleep 25
+                for win in WinGetList("ahk_class " t[2]) {
+                    known := false
+                    for old in before
+                        if old = win
+                            known := true
+                    if !known {
+                        pid := 0
+                        Loop 40 {
+                            for p in Proc.Snapshot()
+                                if p.name = "cmd.exe" && !cmds.Has(p.pid) {
+                                    pid := p.pid
+                                    break
+                                }
+                            if pid
+                                break
+                            Sleep 25
+                        }
+                        return {hwnd: win, pid: pid}
+                    }
+                }
+            }
+        }
+        return 0
+    }
+}
