@@ -7,6 +7,7 @@ class Tray {
 
     __New(app) {
         this.app := app
+        this.settings := SettingsDialog()
     }
 
     Build() {
@@ -15,6 +16,7 @@ class Tray {
         A_TrayMenu.Add Tray.ItemFollow, ObjBindMethod(this.app, "ToggleFollow")
         if this.app.followMouse
             A_TrayMenu.Check Tray.ItemFollow
+        A_TrayMenu.Add "设置", ObjBindMethod(this.settings, "Show")
         A_TrayMenu.Add "开机启动", ObjBindMethod(this, "ToggleStartup")
         if this.IsStartup()
             A_TrayMenu.Check "开机启动"
@@ -60,6 +62,6 @@ class Tray {
             . "Ctrl+P：在当前浮窗内选择/切换终端工具（标签页一对一绑定；再次按下关闭列表；数字键直达）`n"
             . "浮窗高度超出屏幕时右侧出现滚动条，鼠标悬停滚动条时滚轮上下滚动`n"
             . "优先使用 Windows Terminal，检测到 Clink 时自动启用`n"
-            . "开机启动在托盘菜单。", Config.Name " 使用说明", "Iconi"
+            . "托盘菜单：开机启动；设置可为 Ctrl+P 终端追加启动命令参数。", Config.Name " 使用说明", "Iconi"
     }
 }

@@ -78,7 +78,7 @@ class Terminals {
                 dir := StrLen(dir) = 3 ? dir "\" : RTrim(dir, "\")
             dir := '-d "' dir '" '
         }
-        arg := dir HostEnv.CmdKeep() (cmd != "" ? cmd : "title FastCmd #" tag)
+        arg := dir HostEnv.CmdKeep() (cmd != "" ? Settings.Append(cmd) : "title FastCmd #" tag)
         cmds := Proc.CmdPids()
         try Run('"' wt '" -w 0 new-tab ' arg)
         catch
