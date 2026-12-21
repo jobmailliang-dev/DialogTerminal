@@ -116,6 +116,7 @@ class DialogTerminal {
     NewFloater() {
         if this.floatersHidden
             return
+        keepBar := this.bar && this.bar.IsForeground()
         SetTimer this.watchFn, 0
         this.focusGrace := A_TickCount + Config.FocusGraceMs
         s := this.scale, w := Round(Config.DefaultSize * s), h := w
@@ -143,10 +144,16 @@ class DialogTerminal {
             if item.badge
                 item.badge.Show()
         } finally DetectHiddenWindows oldDHW
-        try WinActivate "ahk_id " la.hwnd
-        if Win32.Fg() = la.hwnd
-            this.sawFloater := true
-        this.bar.Show()
+        if keepBar {
+            this.bar.Raise()
+            if !this.bar.IsForeground()
+                this.bar.Refocus()
+        } else {
+            try WinActivate "ahk_id " la.hwnd
+            if Win32.Fg() = la.hwnd
+                this.sawFloater := true
+            this.bar.Show()
+        }
         SetTimer this.watchFn, Config.WatchInterval
         return item
     }
