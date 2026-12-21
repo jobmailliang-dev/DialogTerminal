@@ -92,11 +92,10 @@ class DialogTerminal {
     FocusBar(*) {
         if !this.bar
             return
-        if !this.FloaterShown() {
-            if !this.floaters.Length
-                return
+        if !this.floaters.Length
+            this.OpenFloater()
+        else if !this.FloaterShown()
             this.ShowFloaters()
-        }
         this.bar.Focus()
     }
 
