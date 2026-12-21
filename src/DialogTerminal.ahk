@@ -223,6 +223,17 @@ class DialogTerminal {
         return 0
     }
 
+    ParseTokenCommand(text) {
+        t := Trim(text, " `t`r`n")
+        if !RegExMatch(t, "^@([^\s@]+)\s+([\s\S]+)$", &m)
+            return 0
+        item := this.FindFloater(m[1])
+        if !item || this.FindTokenFloater(t) != item
+            return 0
+        cmd := Trim(m[2], " `t`r`n")
+        return cmd = "" ? 0 : {item: item, cmd: cmd}
+    }
+
     OnSuggestChange(idx) {
         if idx && idx <= this.suggestItems.Length
             this.PreviewFloater(this.suggestItems[idx])
@@ -274,17 +285,40 @@ class DialogTerminal {
         text := this.bar.GetText()
         if Trim(text, " `t`r`n") = ""
             return
-        item := this.FindSoleTokenFloater(text)
-        if !item {
-            if !this.FindTokenFloater(text)
-                return this.bar.Submit()
-            return
+        if item := this.FindSoleTokenFloater(text) {
+            if this.floatersHidden
+                this.ShowFloaters()
+            this.PreviewFloater(item)
+            this.FocusFloater(item)
+            return this.RevealFloater(item)
         }
+        if !this.FindTokenFloater(text)
+            return this.bar.Submit()
+        if parsed := this.ParseTokenCommand(text)
+            this.SendToShell(parsed.item, parsed.cmd)
+    }
+
+    SendToShell(item, cmd) {
+        if !Win32.IsWindow(item.hwnd)
+            return
         if this.floatersHidden
             this.ShowFloaters()
         this.PreviewFloater(item)
-        this.FocusFloater(item)
-        this.RevealFloater(item)
+        old := ClipboardAll()
+        try {
+            A_Clipboard := cmd
+            this.FocusFloater(item)
+            if Win32.Fg() = item.hwnd {
+                Sleep 60
+                Send "^v"
+                Sleep 120
+                Send "{Enter}"
+                Sleep 60
+            }
+        } finally {
+            try A_Clipboard := old
+            this.bar.Refocus()
+        }
     }
 
     PreviewFloater(item) {

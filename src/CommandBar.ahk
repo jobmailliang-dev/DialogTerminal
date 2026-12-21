@@ -374,15 +374,21 @@ class CommandBar {
         return {x: this.x, y: this.y, w: this.w, h: this.h}
     }
 
+    Refocus() {
+        if !this.hwnd
+            return
+        try WinActivate "ahk_id " this.hwnd
+        if WinWaitActive("ahk_id " this.hwnd, , 0.3)
+            DllCall("SetFocus", "ptr", this.editHwnd)
+    }
+
     Focus() {
         if !this.hwnd
             return
         this.Place()
-        try WinActivate "ahk_id " this.hwnd
-        if WinWaitActive("ahk_id " this.hwnd, , 0.3) {
-            DllCall("SetFocus", "ptr", this.editHwnd)
+        this.Refocus()
+        if this.IsForeground()
             this.SelectRange(0, -1)
-        }
     }
 
     IsForeground(hwnd := 0) {
