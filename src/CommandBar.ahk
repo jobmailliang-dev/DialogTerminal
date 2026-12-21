@@ -16,8 +16,19 @@ class CommandBar {
         this.gui := g, this.hwnd := g.Hwnd
         this.placeFn := ObjBindMethod(this, "Place")
         this.Place()
-        g.Show("NoActivate x" this.x " y" this.y " w" this.w " h" this.h)
         SetTimer this.placeFn, 1500
+    }
+
+    Show() {
+        if !this.hwnd || !Win32.IsWindow(this.hwnd)
+            return
+        this.Place()
+        this.gui.Show("NoActivate")
+    }
+
+    Hide() {
+        if IsObject(this.gui) && this.hwnd
+            try this.gui.Hide()
     }
 
     Register(pattern, handler) {
@@ -64,7 +75,7 @@ class CommandBar {
     }
 
     Raise() {
-        if this.hwnd && Win32.IsWindow(this.hwnd) && DllCall("GetWindow", "ptr", this.hwnd, "uint", 3, "ptr")
+        if this.hwnd && Win32.IsVisible(this.hwnd)
             Win32.TopMost(this.hwnd)
     }
 

@@ -84,14 +84,20 @@ class DialogTerminal {
         try WinActivate "ahk_id " la.hwnd
         if Win32.Fg() = la.hwnd
             this.sawFloater := true
-        this.bar.Raise()
+        this.bar.Show()
         SetTimer this.watchFn, this.TimerInterval()
         return item
     }
 
     FocusBar(*) {
-        if this.bar
-            this.bar.Focus()
+        if !this.bar
+            return
+        if !this.FloaterShown() {
+            if !this.floaters.Length
+                return
+            this.ShowFloaters()
+        }
+        this.bar.Focus()
     }
 
     FocusCommand(text, *) {
@@ -298,6 +304,7 @@ class DialogTerminal {
             SetTimer this.watchFn, 0
             this.menu.Close(false)
             this.floatersHidden := false
+            this.bar.Hide()
             this.scroll.Reset(), this.scroll.Hide()
         }
     }
@@ -415,6 +422,7 @@ class DialogTerminal {
                 this.lastFloater := item
         this.floatersHidden := true, this.sawFloater := false
         this.scroll.Hide()
+        this.bar.Hide()
         for item in this.floaters {
             try WinHide "ahk_id " item.hwnd
             if item.badge
@@ -432,6 +440,7 @@ class DialogTerminal {
         if !this.floaters.Length
             return
         this.floatersHidden := false, this.sawFloater := false, this.focusGrace := A_TickCount + Config.FocusGraceMs
+        this.bar.Show()
         for item in this.floaters {
             if this.followMouse
                 item.x := "", item.y := ""
@@ -475,6 +484,7 @@ class DialogTerminal {
             SetTimer this.watchFn, 0
             this.menu.Close(false)
             this.floatersHidden := false
+            this.bar.Hide()
             this.scroll.Reset(), this.scroll.Hide()
             return
         }
@@ -489,6 +499,7 @@ class DialogTerminal {
         this.menu.Close(false)
         list := this.floaters, this.floaters := [], this.floatersHidden := false, this.lastFloater := 0, this.badgeSeq := 0
         this.scroll.Reset(), this.scroll.Hide()
+        this.bar.Hide()
         for item in list {
             if item.badge
                 item.badge.Destroy()
