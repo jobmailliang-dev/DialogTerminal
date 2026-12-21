@@ -211,6 +211,8 @@ class DialogTerminal {
             if item.hwnd = fg {
                 this.lastFloater := item, this.sawFloater := true
                 this.bar.Raise()
+                for it in this.floaters
+                    this.SyncBadge(it)
                 if this.followMouse && this.scroll.max <= 0
                     this.LayoutFloaters()
                 return
@@ -326,14 +328,20 @@ class DialogTerminal {
             return
         if aw > 0 && ah > 0
             item.w := aw, item.h := ah
-        if item.badge {
-            rect := Buffer(16), DllCall("GetClientRect", "ptr", item.hwnd, "ptr", rect)
-            pt := Buffer(8), NumPut("int", 0, "int", 0, pt)
-            DllCall("ClientToScreen", "ptr", item.hwnd, "ptr", pt)
-            cr := NumGet(pt, 0, "int") + NumGet(rect, 8, "int")
-            cb := NumGet(pt, 4, "int") + NumGet(rect, 12, "int")
-            item.badge.MoveTo(cr - item.badge.w, cb - item.badge.h)
-        }
+        if item.badge
+            this.SyncBadge(item)
+    }
+
+    SyncBadge(item) {
+        if !item.badge || !Win32.IsWindow(item.hwnd)
+            return
+        rect := Buffer(16), DllCall("GetClientRect", "ptr", item.hwnd, "ptr", rect)
+        pt := Buffer(8), NumPut("int", 0, "int", 0, pt)
+        DllCall("ClientToScreen", "ptr", item.hwnd, "ptr", pt)
+        x := NumGet(pt, 0, "int") + NumGet(rect, 8, "int") - item.badge.w
+        y := NumGet(pt, 4, "int") + NumGet(rect, 12, "int") - item.badge.h
+        if x != item.badge.x || y != item.badge.y
+            item.badge.MoveTo(x, y)
     }
 
     IsFloater(hwnd) {
