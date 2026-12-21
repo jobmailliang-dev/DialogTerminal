@@ -20,7 +20,7 @@ class ToolMenu {
             if status != ""
                 tag := checked(item, t) ? "  ✓" status : status
             else
-                tag := checked(item, t) ? "  ✓" (t[2] = "" ? "" : " 运行中") : ""
+                tag := checked(item, t) ? "  ✓" : ""
             btn := g.AddButton("x" pad " y" y " w" bw " h" bh, i "  " t[1] " (" (t[2] = "" ? "cmd" : t[2]) ")" tag)
             btn.OnEvent("Click", ObjBindMethod(this, "Pick", t))
             buttons.Push(btn), y += bh + gap
