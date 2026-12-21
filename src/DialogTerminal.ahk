@@ -504,6 +504,7 @@ class DialogTerminal {
             this.menu.Close(false)
         }
         if this.IsBar(fg) {
+            this.sawFloater := true
             this.bar.Raise()
             return
         }
@@ -778,7 +779,7 @@ class DialogTerminal {
         this.floatersHidden := false, this.sawFloater := false, this.focusGrace := A_TickCount + Config.FocusGraceMs
         this.bar.Show()
         for item in this.floaters {
-            try WinShow "ahk_id " item.hwnd
+            try DllCall("ShowWindow", "ptr", item.hwnd, "int", 4)
             if item.badge && !item.badge.Alive()
                 item.badge := Badge(this.ItemLabel(item), item.hwnd, this.scale)
             if item.badge
@@ -789,6 +790,8 @@ class DialogTerminal {
         if toBar {
             this.bar.Focus()
             okBar := this.bar.IsForeground()
+            if okBar
+                this.sawFloater := true
         }
         if !okBar {
             item := this.lastFloater ? this.lastFloater : this.floaters[1]
