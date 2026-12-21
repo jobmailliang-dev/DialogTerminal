@@ -20,4 +20,9 @@ class Config {
     static BarHeight := 34
     static BarGap := 8
     static BarColor := "F3F3F3"
+    static BarText := "1F2328"
+    static BarMuted := "8C959F"
+    static BarAccent := "1F6FEB"
+    static BarBorder := "D0D7DE"
+    static BarFocusColor := "1F6FEB"
 }
