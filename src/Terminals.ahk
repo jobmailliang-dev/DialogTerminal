@@ -2,11 +2,16 @@
 #Requires AutoHotkey v2.0
 
 class Terminals {
-    static Serial := 0
+    static Serial := 0, IdSerial := 0
 
     static NextTitle(label) {
         this.Serial += 1
         return label " #" this.Serial
+    }
+
+    static NextId() {
+        this.IdSerial += 1
+        return this.IdSerial
     }
 
     static Sync(item) {
@@ -18,8 +23,10 @@ class Terminals {
         }
         keep := []
         for tab in item.tabs {
-            if tab.pid && !alive.Has(tab.pid)
+            if tab.pid && !alive.Has(tab.pid) {
+                ClaudeState.Clear(tab.id)
                 continue
+            }
             if tab.cmd != "" && tab.launched && tab.pid && A_TickCount - tab.runAt >= 1500 && !parents.Has(tab.pid)
                 tab.cmd := "", tab.launched := false
             keep.Push(tab)
@@ -112,8 +119,9 @@ class Terminals {
                 dir := StrLen(dir) = 3 ? dir "\" : RTrim(dir, "\")
             dir := '-d "' dir '" '
         }
-        title := this.NextTitle(cmd = "" ? "FastCmd" : tool)
-        arg := '--title "' title '" ' dir HostEnv.CmdKeep() (cmd != "" ? Settings.Append(cmd) : "title " title)
+        title := this.NextTitle(cmd = "" ? "FastCmd" : tool), id := this.NextId()
+        cmdline := cmd = "" ? "title " title : Settings.Append(cmd) ClaudeState.Flag(cmd)
+        arg := '--title "' title '" ' dir HostEnv.CmdKeep() "set DT_TAB=" id "&& " cmdline
         cmds := Proc.CmdPids()
         try Run('"' wt '" -w 0 new-tab ' arg)
         catch
@@ -137,7 +145,7 @@ class Terminals {
             pid := fallback
         if !pid
             return 0
-        tab := {bound: cmd, tool: cmd = "" ? "命令提示符" : tool, cmd: cmd, launched: cmd != "", pid: pid, runAt: cmd != "" ? A_TickCount : 0, title: title}
+        tab := {bound: cmd, tool: cmd = "" ? "命令提示符" : tool, cmd: cmd, launched: cmd != "", pid: pid, runAt: cmd != "" ? A_TickCount : 0, title: title, id: id}
         item.tabs.Push(tab)
         item.active := item.tabs.Length
         Sleep 300
@@ -187,17 +195,19 @@ class Terminals {
             return
         if !closed {
             tab.bound := "", tab.tool := "命令提示符", tab.cmd := "", tab.launched := false
+            ClaudeState.Clear(tab.id)
             this.Activate(item, item.tabs.Length)
             return
         }
         item.tabs.RemoveAt(idx)
+        ClaudeState.Clear(tab.id)
         item.active := item.tabs.Length
         this.Activate(item, item.tabs.Length)
     }
 
     static Spawn() {
-        title := this.NextTitle("FastCmd")
-        arg := HostEnv.CmdKeep() "title " title
+        title := this.NextTitle("FastCmd"), id := this.NextId()
+        arg := HostEnv.CmdKeep() "set DT_TAB=" id "&& title " title
         tries := [["conhost.exe " arg, "ConsoleWindowClass"]]
         wt := HostEnv.WtPath()
         if wt
@@ -227,7 +237,7 @@ class Terminals {
                                 break
                             Sleep 25
                         }
-                        return {hwnd: win, pid: pid, title: title}
+                        return {hwnd: win, pid: pid, title: title, id: id}
                     }
                 }
             }

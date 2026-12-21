@@ -2,20 +2,25 @@
 #Requires AutoHotkey v2.0
 
 class ToolMenu {
-    __New(onPick, onChecked, onRestoreFocus) {
-        this.onPick := onPick, this.onChecked := onChecked, this.onRestoreFocus := onRestoreFocus
+    __New(onPick, onChecked, onRestoreFocus, onStatus := 0) {
+        this.onPick := onPick, this.onChecked := onChecked, this.onRestoreFocus := onRestoreFocus, this.onStatus := onStatus
         this.open := false, this.ready := false, this.gui := 0
         this.items := [], this.tools := [], this.target := 0, this.index := 1
     }
 
     Show(item, tools, s) {
-        pad := Round(4 * s), bw := Round(300 * s), bh := Round(30 * s), gap := Round(2 * s)
+        pad := Round(4 * s), bw := Round(360 * s), bh := Round(30 * s), gap := Round(2 * s)
         g := Gui("+AlwaysOnTop -Caption +ToolWindow +Border -DPIScale", Config.Name "Menu")
         g.SetFont("s" Round(10 * s), "Microsoft YaHei UI")
         buttons := [], y := pad
-        checked := this.onChecked
+        checked := this.onChecked, onStatus := this.onStatus
         for i, t in tools {
-            tag := checked(item, t) ? "  ✓" (t[2] = "" ? "" : " 运行中") : ""
+            status := onStatus ? onStatus(item, t) : ""
+            tag := ""
+            if status != ""
+                tag := checked(item, t) ? "  ✓" status : status
+            else
+                tag := checked(item, t) ? "  ✓" (t[2] = "" ? "" : " 运行中") : ""
             btn := g.AddButton("x" pad " y" y " w" bw " h" bh, i "  " t[1] " (" (t[2] = "" ? "cmd" : t[2]) ")" tag)
             btn.OnEvent("Click", ObjBindMethod(this, "Pick", t))
             buttons.Push(btn), y += bh + gap

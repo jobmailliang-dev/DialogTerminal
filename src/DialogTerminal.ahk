@@ -10,12 +10,13 @@ class DialogTerminal {
         this.anchorX := 0, this.anchorY := 0, this.sawFloater := false, this.focusGrace := 0, this.followMouse := false
         this.watchFn := ObjBindMethod(this, "WatchFloaters")
         this.scroll := ScrollPanel(ObjBindMethod(this, "LayoutFloaters"))
-        this.menu := ToolMenu(ObjBindMethod(this, "OnMenuPick"), ObjBindMethod(this, "OnMenuChecked"), ObjBindMethod(this, "FocusFloater"))
+        this.menu := ToolMenu(ObjBindMethod(this, "OnMenuPick"), ObjBindMethod(this, "OnMenuChecked"), ObjBindMethod(this, "FocusFloater"), ObjBindMethod(this, "OnMenuStatus"))
         this.tray := Tray(this)
         HostEnv.Sanitize()
     }
 
     Start(*) {
+        ClaudeState.Init()
         Hotkey "^!a", ObjBindMethod(this, "OpenFloater")
         Hotkey "^!m", ObjBindMethod(this, "ToggleFollow")
         this.exitFn := ObjBindMethod(this, "Shutdown")
@@ -59,7 +60,7 @@ class DialogTerminal {
             return
         }
         WinSetAlwaysOnTop true, "ahk_id " la.hwnd
-        tab := {bound: "", tool: "命令提示符", cmd: "", launched: false, pid: la.pid, runAt: 0, title: la.title}
+        tab := {bound: "", tool: "命令提示符", cmd: "", launched: false, pid: la.pid, runAt: 0, title: la.title, id: la.id}
         item := {hwnd: la.hwnd, w: w, h: h, x: "", y: "", tabs: [tab], active: 1}
         this.floaters.Push(item)
         this.LayoutFloaters()
@@ -103,6 +104,10 @@ class DialogTerminal {
 
     OnMenuChecked(item, tool) {
         return Terminals.Checked(item, tool)
+    }
+
+    OnMenuStatus(item, tool) {
+        return ClaudeState.MenuStatus(item, tool)
     }
 
     MenuNav(step, *) {

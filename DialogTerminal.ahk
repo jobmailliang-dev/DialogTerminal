@@ -9,6 +9,7 @@
 #Include src\HostEnv.ahk
 #Include src\Tools.ahk
 #Include src\Settings.ahk
+#Include src\ClaudeState.ahk
 #Include src\SettingsDialog.ahk
 #Include src\Terminals.ahk
 #Include src\Layout.ahk
