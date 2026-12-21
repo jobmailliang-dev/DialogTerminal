@@ -21,6 +21,7 @@ class DialogTerminal {
         this.bar := CommandBar(this.scale)
         this.bar.Register("^\d+$", ObjBindMethod(this, "FocusCommand"))
         Hotkey "^!a", ObjBindMethod(this, "OpenFloater")
+        Hotkey "^!m", ObjBindMethod(this, "ResetLayout")
         Hotkey "^i", ObjBindMethod(this, "FocusBar")
         this.exitFn := ObjBindMethod(this, "Shutdown")
         OnExit this.exitFn
@@ -349,6 +350,15 @@ class DialogTerminal {
         s := this.scale, w := Max(Round(Config.MinWidth * s), Round(this.floaters[1].w * factor)), h := Max(Round(Config.MinHeight * s), Round(this.floaters[1].h * factor))
         for item in this.floaters
             item.w := w, item.h := h, item.x := "", item.y := "", item.moved := false
+        this.LayoutFloaters()
+    }
+
+    ResetLayout(*) {
+        if !this.FloaterShown()
+            return
+        size := Round(Config.DefaultSize * this.scale)
+        for item in this.floaters
+            item.w := size, item.h := size, item.x := "", item.y := "", item.moved := false
         this.LayoutFloaters()
     }
 
