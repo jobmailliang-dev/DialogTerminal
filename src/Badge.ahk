@@ -11,17 +11,29 @@ class Badge {
         this.gui.AddText("x0 y0 w" w " h" w " Center 0x200 cFFFFFF", num)
     }
 
+    Alive() {
+        try return this.gui.Hwnd && DllCall("IsWindow", "ptr", this.gui.Hwnd) ? this.gui.Hwnd : 0
+        return 0
+    }
+
     MoveTo(x, y) {
         this.x := x, this.y := y
-        this.gui.Move(x, y, this.w, this.h)
+        try this.gui.Move(x, y, this.w, this.h)
     }
 
     Show() {
-        this.gui.Show("NoActivate x" this.x " y" this.y " W" this.w " H" this.h)
-        WinSetTransparent(215, "ahk_id " this.gui.Hwnd)
+        hwnd := this.Alive()
+        if !hwnd
+            return
+        try this.gui.Show("NoActivate x" this.x " y" this.y " W" this.w " H" this.h)
+        if hwnd && DllCall("IsWindow", "ptr", hwnd)
+            try WinSetTransparent(215, "ahk_id " hwnd)
     }
 
-    Hide() => this.gui.Hide()
+    Hide() {
+        if this.Alive()
+            try this.gui.Hide()
+    }
 
     Destroy() {
         if IsObject(this.gui)

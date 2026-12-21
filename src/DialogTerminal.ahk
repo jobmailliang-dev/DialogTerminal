@@ -452,6 +452,8 @@ class DialogTerminal {
             if this.followMouse
                 item.x := "", item.y := ""
             try WinShow "ahk_id " item.hwnd
+            if item.badge && !item.badge.Alive()
+                item.badge := Badge(item.id, item.hwnd, this.scale)
             if item.badge
                 item.badge.Show()
         }
