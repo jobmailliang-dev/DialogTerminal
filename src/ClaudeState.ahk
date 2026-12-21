@@ -15,7 +15,7 @@ class ClaudeState {
         }
         DirCreate A_AppData "\" Config.Name
         hooks := ""
-        for ev in ["UserPromptSubmit", "PreToolUse", "Notification", "Stop", "SessionEnd"] {
+        for ev in ["UserPromptSubmit", "PreToolUse", "Notification", "Stop", "StopFailure", "SessionEnd"] {
             if hooks != ""
                 hooks .= ","
             hooks .= this.JsonStr(ev) ':[{"hooks":[{"type":"command","command":' . this.JsonStr(command) . '}]}]'
@@ -58,6 +58,8 @@ class ClaudeState {
             return "  ◐ 等待确认"
         if state = "done"
             return "  ★ 已完成"
+        if state = "error"
+            return "  ✕ 失败"
         return ""
     }
 
@@ -95,6 +97,8 @@ class ClaudeState {
             state := "running"
         else if ev = "Stop"
             state := "done"
+        else if ev = "StopFailure"
+            state := "error"
         else if ev = "SessionEnd"
             state := "idle"
         else if ev = "Notification" {
