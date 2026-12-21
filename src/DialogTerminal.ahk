@@ -5,7 +5,7 @@ class DialogTerminal {
     __New() {
         Win32.EnableDpiAwareness()
         this.scale := A_ScreenDPI / 96
-        this.floaters := [], this.floatersHidden := false, this.floaterSeq := 0
+        this.floaters := [], this.floatersHidden := false
         this.lastFloater := 0, this.floaterReturn := 0
         this.anchorX := 0, this.anchorY := 0, this.sawFloater := false, this.focusGrace := 0, this.followMouse := false
         this.watchFn := ObjBindMethod(this, "WatchFloaters")
@@ -51,16 +51,15 @@ class DialogTerminal {
             return
         SetTimer this.watchFn, 0
         this.focusGrace := A_TickCount + Config.FocusGraceMs
-        this.floaterSeq++
-        s := this.scale, n := this.floaterSeq, w := Round(Config.DefaultSize * s), h := w
-        la := Terminals.Spawn(n)
+        s := this.scale, w := Round(Config.DefaultSize * s), h := w
+        la := Terminals.Spawn()
         if !la {
             if this.FloaterShown()
                 SetTimer this.watchFn, this.TimerInterval()
             return
         }
         WinSetAlwaysOnTop true, "ahk_id " la.hwnd
-        tab := {bound: "", tool: "命令提示符", cmd: "", launched: false, pid: la.pid, runAt: 0}
+        tab := {bound: "", tool: "命令提示符", cmd: "", launched: false, pid: la.pid, runAt: 0, title: la.title}
         item := {hwnd: la.hwnd, w: w, h: h, x: "", y: "", tabs: [tab], active: 1}
         this.floaters.Push(item)
         this.LayoutFloaters()
@@ -99,7 +98,7 @@ class DialogTerminal {
     }
 
     OnMenuPick(tool, item, *) {
-        Terminals.LaunchTool(item, tool, this.floaterSeq)
+        Terminals.LaunchTool(item, tool)
     }
 
     OnMenuChecked(item, tool) {

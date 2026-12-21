@@ -2,6 +2,8 @@
 #Requires AutoHotkey v2.0
 
 class Win32 {
+    static Uia := 0
+
     static EnableDpiAwareness() {
         try DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
     }
@@ -71,5 +73,36 @@ class Win32 {
     static Close(hwnd) {
         if DllCall("IsWindow", "ptr", hwnd)
             DllCall("PostMessageW", "ptr", hwnd, "uint", 0x10, "ptr", 0, "ptr", 0)
+    }
+
+    static ActiveTitle(hwnd) {
+        if !this.Uia {
+            clsid := Buffer(16), iid := Buffer(16)
+            DllCall("ole32\CLSIDFromString", "wstr", "{ff48dba4-60ef-4201-aa87-54103eef594e}", "ptr", clsid.Ptr)
+            DllCall("ole32\CLSIDFromString", "wstr", "{30cbe57d-d9d0-452a-ab13-7ac5ac4825ee}", "ptr", iid.Ptr)
+            pUIA := 0
+            if DllCall("ole32\CoCreateInstance", "ptr", clsid.Ptr, "ptr", 0, "uint", 1, "ptr", iid.Ptr, "ptr*", &pUIA, "hresult") || !pUIA
+                return ""
+            this.Uia := pUIA
+        }
+        try WinGetPos(&x, &y, &w, &h, "ahk_id " hwnd)
+        catch
+            return ""
+        if !w || !h
+            return ""
+        pt := ((y + h // 2) << 32) | ((x + w // 2) & 0xFFFFFFFF)
+        fn := NumGet(NumGet(this.Uia, "ptr"), 7 * A_PtrSize, "ptr")
+        pElem := 0
+        if DllCall(fn, "ptr", this.Uia, "int64", pt, "ptr*", &pElem, "hresult") || !pElem
+            return ""
+        title := ""
+        vt := NumGet(pElem, "ptr")
+        var := Buffer(24, 0)
+        if !DllCall(NumGet(vt, 10 * A_PtrSize, "ptr"), "ptr", pElem, "int", 30005, "ptr", var.Ptr, "hresult")
+            if NumGet(var, 0, "ushort") = 8 && NumGet(var, 8, "ptr")
+                title := StrGet(NumGet(var, 8, "ptr"), "UTF-16")
+        DllCall("oleaut32\VariantClear", "ptr", var.Ptr)
+        DllCall(NumGet(vt, 2 * A_PtrSize, "ptr"), "ptr", pElem)
+        return title
     }
 }

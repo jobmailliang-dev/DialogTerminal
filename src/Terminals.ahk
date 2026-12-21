@@ -2,6 +2,13 @@
 #Requires AutoHotkey v2.0
 
 class Terminals {
+    static Serial := 0
+
+    static NextTitle(label) {
+        this.Serial += 1
+        return label " #" this.Serial
+    }
+
     static Sync(item) {
         alive := Map(), parents := Map()
         for p in Proc.Snapshot() {
@@ -44,9 +51,36 @@ class Terminals {
     static Activate(item, idx) {
         if idx < 1 || idx > item.tabs.Length
             return false
+        tab := item.tabs[idx]
         try WinActivate "ahk_id " item.hwnd
         if !WinWaitActive("ahk_id " item.hwnd, , 1)
             return false
+        try cls := WinGetClass("ahk_id " item.hwnd)
+        if cls != "CASCADIA_HOSTING_WINDOW_CLASS" {
+            item.active := idx
+            return true
+        }
+        cur := Win32.ActiveTitle(item.hwnd)
+        if cur = ""
+            return this.ActivateIndex(item, idx)
+        if cur != tab.title {
+            ok := false
+            Loop 30 {
+                Send "^{Tab}"
+                Sleep 80
+                if Win32.ActiveTitle(item.hwnd) = tab.title {
+                    ok := true
+                    break
+                }
+            }
+            if !ok
+                return false
+        }
+        item.active := idx
+        return true
+    }
+
+    static ActivateIndex(item, idx) {
         if idx <= 8
             Send("!" . idx)
         else if idx = item.tabs.Length
@@ -63,7 +97,7 @@ class Terminals {
         return idx ? Proc.Cwd(item.tabs[idx].pid) : ""
     }
 
-    static NewTab(item, cmd := "", tool := "", tag := 0) {
+    static NewTab(item, cmd := "", tool := "") {
         try WinActivate "ahk_id " item.hwnd
         if !WinWaitActive("ahk_id " item.hwnd, , 1)
             return 0
@@ -78,7 +112,8 @@ class Terminals {
                 dir := StrLen(dir) = 3 ? dir "\" : RTrim(dir, "\")
             dir := '-d "' dir '" '
         }
-        arg := dir HostEnv.CmdKeep() (cmd != "" ? Settings.Append(cmd) : "title FastCmd #" tag)
+        title := this.NextTitle(cmd = "" ? "FastCmd" : tool)
+        arg := '--title "' title '" ' dir HostEnv.CmdKeep() (cmd != "" ? Settings.Append(cmd) : "title " title)
         cmds := Proc.CmdPids()
         try Run('"' wt '" -w 0 new-tab ' arg)
         catch
@@ -102,14 +137,14 @@ class Terminals {
             pid := fallback
         if !pid
             return 0
-        tab := {bound: cmd, tool: cmd = "" ? "命令提示符" : tool, cmd: cmd, launched: cmd != "", pid: pid, runAt: cmd != "" ? A_TickCount : 0}
+        tab := {bound: cmd, tool: cmd = "" ? "命令提示符" : tool, cmd: cmd, launched: cmd != "", pid: pid, runAt: cmd != "" ? A_TickCount : 0, title: title}
         item.tabs.Push(tab)
         item.active := item.tabs.Length
         Sleep 300
         return tab
     }
 
-    static LaunchTool(item, tool, tag := 0) {
+    static LaunchTool(item, tool) {
         if !IsObject(item) || !Win32.IsWindow(item.hwnd)
             return
         this.Sync(item)
@@ -118,7 +153,7 @@ class Terminals {
             if idx
                 this.Activate(item, idx)
             else
-                this.NewTab(item, "", "", tag)
+                this.NewTab(item)
             return
         }
         idx := 0, tab := 0
@@ -131,7 +166,7 @@ class Terminals {
             this.Activate(item, idx)
             return
         }
-        if this.NewTab(item, tool[2], tool[1], tag) && tab
+        if this.NewTab(item, tool[2], tool[1]) && tab
             this.CloseTab(item, idx)
     }
 
@@ -160,12 +195,13 @@ class Terminals {
         this.Activate(item, item.tabs.Length)
     }
 
-    static Spawn(n) {
-        arg := HostEnv.CmdKeep() "title FastCmd #" n
+    static Spawn() {
+        title := this.NextTitle("FastCmd")
+        arg := HostEnv.CmdKeep() "title " title
         tries := [["conhost.exe " arg, "ConsoleWindowClass"]]
         wt := HostEnv.WtPath()
         if wt
-            tries.InsertAt(1, ['"' wt '" -w new ' arg, "CASCADIA_HOSTING_WINDOW_CLASS"])
+            tries.InsertAt(1, ['"' wt '" -w new --title "' title '" ' arg, "CASCADIA_HOSTING_WINDOW_CLASS"])
         for t in tries {
             before := WinGetList("ahk_class " t[2])
             cmds := Proc.CmdPids()
@@ -191,7 +227,7 @@ class Terminals {
                                 break
                             Sleep 25
                         }
-                        return {hwnd: win, pid: pid}
+                        return {hwnd: win, pid: pid, title: title}
                     }
                 }
             }
