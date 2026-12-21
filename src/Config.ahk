@@ -10,7 +10,6 @@ class Config {
     static MinHeight := 140
     static GridGap := 8
     static WatchInterval := 50
-    static FollowInterval := 32
     static FocusGraceMs := 1500
     static ScrollbarWidth := 17
     static ScrollbarGap := 6

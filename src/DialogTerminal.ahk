@@ -7,7 +7,7 @@ class DialogTerminal {
         this.scale := A_ScreenDPI / 96
         this.floaters := [], this.floatersHidden := false, this.badgeSeq := 0
         this.lastFloater := 0, this.floaterReturn := 0
-        this.anchorX := 0, this.anchorY := 0, this.sawFloater := false, this.focusGrace := 0, this.followMouse := false
+        this.anchorX := 0, this.anchorY := 0, this.sawFloater := false, this.focusGrace := 0
         this.watchFn := ObjBindMethod(this, "WatchFloaters")
         this.scroll := ScrollPanel(ObjBindMethod(this, "LayoutFloaters"))
         this.menu := ToolMenu(ObjBindMethod(this, "OnMenuPick"), ObjBindMethod(this, "OnMenuChecked"), ObjBindMethod(this, "FocusFloater"), ObjBindMethod(this, "OnMenuStatus"))
@@ -21,7 +21,6 @@ class DialogTerminal {
         this.bar := CommandBar(this.scale)
         this.bar.Register("^\d+$", ObjBindMethod(this, "FocusCommand"))
         Hotkey "^!a", ObjBindMethod(this, "OpenFloater")
-        Hotkey "^!m", ObjBindMethod(this, "ToggleFollow")
         Hotkey "^i", ObjBindMethod(this, "FocusBar")
         this.exitFn := ObjBindMethod(this, "Shutdown")
         OnExit this.exitFn
@@ -60,7 +59,7 @@ class DialogTerminal {
         la := Terminals.Spawn()
         if !la {
             if this.FloaterShown()
-                SetTimer this.watchFn, this.TimerInterval()
+                SetTimer this.watchFn, Config.WatchInterval
             return
         }
         oldDHW := A_DetectHiddenWindows
@@ -85,7 +84,7 @@ class DialogTerminal {
         if Win32.Fg() = la.hwnd
             this.sawFloater := true
         this.bar.Show()
-        SetTimer this.watchFn, this.TimerInterval()
+        SetTimer this.watchFn, Config.WatchInterval
         return item
     }
 
@@ -129,8 +128,6 @@ class DialogTerminal {
     IsBar(hwnd) {
         return this.bar && this.bar.IsForeground(hwnd)
     }
-
-    TimerInterval() => this.followMouse ? Config.FollowInterval : Config.WatchInterval
 
     ActiveFloater() {
         fg := Win32.Fg()
@@ -181,19 +178,6 @@ class DialogTerminal {
         return this.menu.Active()
     }
 
-    ToggleFollow(*) {
-        this.followMouse := !this.followMouse
-        this.tray.SetFollow(this.followMouse)
-        if !this.FloaterShown()
-            return
-        if this.followMouse {
-            for item in this.floaters
-                item.x := "", item.y := ""
-            this.LayoutFloaters()
-        }
-        SetTimer this.watchFn, this.TimerInterval()
-    }
-
     WatchFloaters(*) {
         if this.floatersHidden || !this.floaters.Length
             return
@@ -213,8 +197,6 @@ class DialogTerminal {
                 this.bar.Raise()
                 for it in this.floaters
                     this.SyncBadge(it)
-                if this.followMouse && this.scroll.max <= 0
-                    this.LayoutFloaters()
                 return
             }
         }
@@ -232,10 +214,6 @@ class DialogTerminal {
         if !n || this.floatersHidden
             return
         px := this.anchorX, py := this.anchorY
-        if this.followMouse {
-            p := Win32.CursorPos()
-            px := p.x, py := p.y
-        }
         s := this.scale, w := this.floaters[1].w, h := this.floaters[1].h, gap := Round(Config.GridGap * s)
         work := Win32.MonitorAt(px, py)
         geo := Layout.Compute(n, w, h, gap, work, px, py, s, this.scroll.pos)
@@ -245,11 +223,6 @@ class DialogTerminal {
         } else {
             this.scroll.Reset()
             this.scroll.Hide()
-            if this.followMouse {
-                if this.HoverFloaters(px, py)
-                    return
-                this.anchorX := px, this.anchorY := py
-            }
         }
         for i, item in this.floaters {
             cell := Layout.Cell(geo, i, w, h, gap)
@@ -258,16 +231,6 @@ class DialogTerminal {
             item.x := cell.x, item.y := cell.y
             this.PlaceFloater(item)
         }
-    }
-
-    HoverFloaters(px, py) {
-        for item in this.floaters {
-            if item.x = ""
-                return false
-            if px >= item.x && px < item.x + item.w && py >= item.y && py < item.y + item.h
-                return true
-        }
-        return false
     }
 
     ScrollFloaters(step, *) {
@@ -457,8 +420,6 @@ class DialogTerminal {
         this.floatersHidden := false, this.sawFloater := false, this.focusGrace := A_TickCount + Config.FocusGraceMs
         this.bar.Show()
         for item in this.floaters {
-            if this.followMouse
-                item.x := "", item.y := ""
             try WinShow "ahk_id " item.hwnd
             if item.badge && !item.badge.Alive()
                 item.badge := Badge(item.id, item.hwnd, this.scale)
@@ -471,7 +432,7 @@ class DialogTerminal {
         if Win32.Fg() = item.hwnd
             this.sawFloater := true
         this.bar.Raise()
-        SetTimer this.watchFn, this.TimerInterval()
+        SetTimer this.watchFn, Config.WatchInterval
     }
 
     CloseFloater(item := 0) {

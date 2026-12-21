@@ -3,7 +3,6 @@
 
 class Tray {
     static ItemToggle := "显示/隐藏测试浮窗（Ctrl+Alt+A）"
-    static ItemFollow := "跟随鼠标（Ctrl+Alt+M）"
 
     __New(app) {
         this.app := app
@@ -13,9 +12,6 @@ class Tray {
     Build() {
         A_TrayMenu.Delete()
         A_TrayMenu.Add Tray.ItemToggle, ObjBindMethod(this.app, "OpenFloater")
-        A_TrayMenu.Add Tray.ItemFollow, ObjBindMethod(this.app, "ToggleFollow")
-        if this.app.followMouse
-            A_TrayMenu.Check Tray.ItemFollow
         A_TrayMenu.Add "设置", ObjBindMethod(this.settings, "Show")
         A_TrayMenu.Add "开机启动", ObjBindMethod(this, "ToggleStartup")
         if this.IsStartup()
@@ -41,15 +37,6 @@ class Tray {
         TraySetIcon icon, 1, true
     }
 
-    SetFollow(on) {
-        try {
-            if on
-                A_TrayMenu.Check(Tray.ItemFollow)
-            else
-                A_TrayMenu.Uncheck(Tray.ItemFollow)
-        }
-    }
-
     IsStartup() {
         try return RegRead("HKCU\Software\Microsoft\Windows\CurrentVersion\Run", Config.StartupKey) != ""
         return false
@@ -69,7 +56,6 @@ class Tray {
 
     ShowHelp(*) {
         MsgBox "Ctrl+Alt+A：显示/隐藏测试浮窗（不存在时默认创建一个；失去焦点自动隐藏）`n"
-            . "Ctrl+Alt+M：切换测试浮窗是否跟随鼠标（默认关闭）`n"
             . "Ctrl+N：新增测试浮窗；Ctrl+W：关闭当前测试浮窗`n"
             . "Ctrl+方向键：按位置切换到相邻测试浮窗`n"
             . "Ctrl+Shift+= / Ctrl+Shift+-：缩放全部测试浮窗`n"
