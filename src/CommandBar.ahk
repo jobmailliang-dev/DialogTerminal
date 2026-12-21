@@ -26,7 +26,7 @@ class CommandBar {
         this.placeholder.OnEvent("Click", (*) => this.Focus())
         this.edit.OnEvent("Focus", ObjBindMethod(this, "OnFocus"))
         this.edit.OnEvent("LoseFocus", ObjBindMethod(this, "OnLoseFocus"))
-        this.edit.OnEvent("Change", ObjBindMethod(this, "SyncPlaceholder"))
+        this.edit.OnEvent("Change", ObjBindMethod(this, "OnChange"))
         go := g.AddButton("Hidden Default", "执行")
         go.OnEvent("Click", ObjBindMethod(this, "Submit"))
         this.onPaint := ObjBindMethod(this, "Paint")
@@ -53,6 +53,16 @@ class CommandBar {
         this.focused := false
         this.SyncPlaceholder()
         this.Invalidate()
+    }
+
+    OnChange(*) {
+        this.SyncPlaceholder()
+        if this.changeFn
+            this.changeFn.Call(this.edit.Value)
+    }
+
+    OnTextChange(fn) {
+        this.changeFn := fn
     }
 
     SyncPlaceholder(*) {
@@ -115,6 +125,8 @@ class CommandBar {
 
     Hide() {
         this.focused := false
+        if this.edit.Value != ""
+            this.edit.Value := ""
         this.SyncPlaceholder()
         if IsObject(this.gui) && this.hwnd
             try this.gui.Hide()
@@ -129,6 +141,7 @@ class CommandBar {
         if text = ""
             return
         this.edit.Value := ""
+        this.OnChange()
         for item in this.handlers
             if RegExMatch(text, item.pattern, &m) {
                 item.handler.Call(text, m)

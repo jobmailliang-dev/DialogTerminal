@@ -7,7 +7,7 @@ class DialogTerminal {
         this.scale := A_ScreenDPI / 96
         this.floaters := [], this.floatersHidden := false, this.badgeSeq := 0
         this.lastFloater := 0, this.floaterReturn := 0
-        this.sawFloater := false, this.focusGrace := 0
+        this.sawFloater := false, this.focusGrace := 0, this.previewId := 0
         this.watchFn := ObjBindMethod(this, "WatchFloaters")
         this.scroll := ScrollPanel(ObjBindMethod(this, "LayoutFloaters"))
         this.menu := ToolMenu(ObjBindMethod(this, "OnMenuPick"), ObjBindMethod(this, "OnMenuChecked"), ObjBindMethod(this, "FocusFloater"), ObjBindMethod(this, "OnMenuStatus"))
@@ -20,6 +20,7 @@ class DialogTerminal {
         ClaudeState.Init()
         this.bar := CommandBar(this.scale)
         this.bar.Register("^\d+$", ObjBindMethod(this, "FocusCommand"))
+        this.bar.OnTextChange(ObjBindMethod(this, "PreviewCommand"))
         Hotkey "^!a", ObjBindMethod(this, "OpenFloater")
         Hotkey "^!m", ObjBindMethod(this, "ResetLayout")
         Hotkey "^i", ObjBindMethod(this, "FocusBar")
@@ -66,7 +67,7 @@ class DialogTerminal {
         try {
             WinSetAlwaysOnTop true, "ahk_id " la.hwnd
             tab := {bound: "", tool: "命令提示符", cmd: "", launched: false, pid: la.pid, runAt: 0, title: la.title, id: la.id}
-            item := {hwnd: la.hwnd, w: w, h: h, x: "", y: "", moved: false, tabs: [tab], active: 1, id: ++this.badgeSeq}
+            item := {hwnd: la.hwnd, w: w, h: h, x: "", y: "", moved: false, preview: 0, tabs: [tab], active: 1, id: ++this.badgeSeq}
             item.badge := Badge(item.id, la.hwnd, s)
             this.floaters.Push(item)
             this.LayoutFloaters()
@@ -103,6 +104,40 @@ class DialogTerminal {
         else if !this.FloaterShown()
             this.ShowFloaters()
         this.bar.Focus()
+    }
+
+    PreviewCommand(text) {
+        text := Trim(text)
+        id := RegExMatch(text, "^\d+$") ? Integer(text) : 0
+        if id = this.previewId
+            return
+        this.EndPreview()
+        if !id || !this.FloaterShown()
+            return
+        for item in this.floaters {
+            if item.id != id || !Win32.IsWindow(item.hwnd)
+                continue
+            item.preview := {x: item.x, y: item.y, w: item.w, h: item.h}
+            bar := this.bar.Rect(), s := this.scale, gap := Round(Config.GridGap * s)
+            work := Win32.MonitorAt(bar.x + bar.w // 2, bar.y + bar.h // 2)
+            geo := Layout.Compute(1, item.w, item.h, gap, work, bar, s, 0)
+            item.x := geo.x0, item.y := geo.y0
+            this.PlaceFloater(item)
+            this.previewId := id
+            return
+        }
+    }
+
+    EndPreview() {
+        this.previewId := 0
+        for item in this.floaters {
+            if !item.preview
+                continue
+            p := item.preview, item.preview := 0
+            item.x := p.x, item.y := p.y
+            if Win32.IsWindow(item.hwnd) && Win32.IsVisible(item.hwnd)
+                this.PlaceFloater(item)
+        }
     }
 
     FocusCommand(text, *) {
@@ -210,7 +245,7 @@ class DialogTerminal {
 
     SyncPositions() {
         for item in this.floaters {
-            if item.x = "" || !Win32.IsWindow(item.hwnd) || !Win32.IsVisible(item.hwnd)
+            if item.preview || item.x = "" || !Win32.IsWindow(item.hwnd) || !Win32.IsVisible(item.hwnd)
                 continue
             try WinGetPos &x, &y, &w, &h, "ahk_id " item.hwnd
             catch
@@ -240,8 +275,8 @@ class DialogTerminal {
             this.scroll.Hide()
         }
         for i, item in this.floaters {
-            ; 拖动/缩放过的浮窗保留原位置，其余按总控输入框正上方默认网格排布
-            if item.moved {
+            ; 输入框预览的浮窗留在默认位置；拖动/缩放过的浮窗保留原位置，其余按默认网格排布
+            if item.preview || item.moved {
                 if item.badge
                     this.SyncBadge(item)
                 continue
@@ -289,6 +324,8 @@ class DialogTerminal {
                     item.badge.Destroy()
                 if item = this.lastFloater
                     this.lastFloater := 0
+                if item.preview
+                    this.previewId := 0
             }
         }
         this.floaters := keep
@@ -349,7 +386,8 @@ class DialogTerminal {
         factor := step > 0 ? 1.1 : 1 / 1.1
         s := this.scale, w := Max(Round(Config.MinWidth * s), Round(this.floaters[1].w * factor)), h := Max(Round(Config.MinHeight * s), Round(this.floaters[1].h * factor))
         for item in this.floaters
-            item.w := w, item.h := h, item.x := "", item.y := "", item.moved := false
+            item.w := w, item.h := h, item.x := "", item.y := "", item.moved := false, item.preview := 0
+        this.previewId := 0
         this.LayoutFloaters()
     }
 
@@ -358,7 +396,8 @@ class DialogTerminal {
             return
         size := Round(Config.DefaultSize * this.scale)
         for item in this.floaters
-            item.w := size, item.h := size, item.x := "", item.y := "", item.moved := false
+            item.w := size, item.h := size, item.x := "", item.y := "", item.moved := false, item.preview := 0
+        this.previewId := 0
         this.LayoutFloaters()
     }
 
@@ -429,6 +468,7 @@ class DialogTerminal {
             if item.hwnd = fg
                 this.lastFloater := item
         this.floatersHidden := true, this.sawFloater := false
+        this.EndPreview()
         this.scroll.Hide()
         this.bar.Hide()
         this.SyncPositions()
@@ -483,6 +523,8 @@ class DialogTerminal {
         if !idx
             return
         it := this.floaters.RemoveAt(idx)
+        if it.preview
+            this.previewId := 0
         if it.badge
             it.badge.Destroy()
         if it = this.lastFloater
@@ -506,6 +548,7 @@ class DialogTerminal {
     CloseFloaters(*) {
         SetTimer this.watchFn, 0
         this.menu.Close(false)
+        this.previewId := 0
         list := this.floaters, this.floaters := [], this.floatersHidden := false, this.lastFloater := 0, this.badgeSeq := 0
         this.scroll.Reset(), this.scroll.Hide()
         this.bar.Hide()
