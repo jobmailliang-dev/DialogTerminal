@@ -2,9 +2,7 @@
 #Requires AutoHotkey v2.0
 
 class Tools {
-    static Catalog := [["Claude Code", "claude"], ["Codex", "codex"], ["OpenCode", "opencode"], ["Pi", "pi"]
-        , ["Gemini CLI", "gemini"], ["Qwen Code", "qwen"], ["Cursor Agent", "cursor-agent"], ["Aider", "aider"]
-        , ["Crush", "crush"], ["Goose", "goose"], ["Amp", "amp"], ["Droid", "droid"]]
+    static Catalog := [["Claude Code", "claude"], ["Codex", "codex"], ["OpenCode", "opencode"], ["Pi", "pi"]]
 
     static Available() {
         found := [["命令提示符", ""]]
