@@ -3,6 +3,21 @@
 
 class Settings {
     static vals := ""
+    static keys := ""
+    static KeyMap := Map(
+        "up", "Up", "down", "Down", "left", "Left", "right", "Right",
+        "enter", "Enter", "return", "Enter", "esc", "Esc", "escape", "Esc",
+        "space", "Space", "tab", "Tab", "backspace", "Backspace", "bs", "Backspace",
+        "delete", "Delete", "del", "Delete", "insert", "Insert", "ins", "Insert",
+        "home", "Home", "end", "End", "pgup", "PgUp", "pageup", "PgUp", "pgdn", "PgDn", "pagedown", "PgDn",
+        "capslock", "CapsLock", "numlock", "NumLock", "scrolllock", "ScrollLock",
+        "printscreen", "PrintScreen", "pause", "Pause", "appskey", "AppsKey",
+        "numpadenter", "NumpadEnter", "numpaddot", "NumpadDot", "numpaddiv", "NumpadDiv", "numpadmult", "NumpadMult",
+        "numpadadd", "NumpadAdd", "numpadsub", "NumpadSub", "numpadup", "NumpadUp", "numpaddown", "NumpadDown",
+        "numpadleft", "NumpadLeft", "numpadright", "NumpadRight", "numpadhome", "NumpadHome", "numpadend", "NumpadEnd",
+        "numpadpgup", "NumpadPgUp", "numpadpgdn", "NumpadPgDn", "numpadins", "NumpadIns", "numpaddel", "NumpadDel",
+        "numpadclear", "NumpadClear"
+    )
 
     static Path() {
         dir := A_AppData "\" Config.Name
@@ -10,13 +25,25 @@ class Settings {
         return dir "\settings.ini"
     }
 
+    static DefaultKeys() {
+        keys := Map()
+        for h in Config.Hotkeys
+            keys[h.id] := h.key
+        return keys
+    }
+
     static Load() {
-        vals := Map()
-        path := this.Path()
-        if FileExist(path)
+        vals := Map(), keys := this.DefaultKeys(), path := this.Path()
+        if FileExist(path) {
             for t in Tools.Catalog
                 vals[t[2]] := Trim(IniRead(path, "Append", t[2], ""))
-        this.vals := vals
+            for h in Config.Hotkeys {
+                key := this.ParseHotkey(Trim(IniRead(path, "Hotkey", h.id, "")))
+                if key != ""
+                    keys[h.id] := key
+            }
+        }
+        this.vals := vals, this.keys := keys
         return vals
     }
 
@@ -31,10 +58,113 @@ class Settings {
         return extra = "" ? cmd : cmd " " extra
     }
 
-    static Save(vals) {
+    static GetKeys() {
+        if !IsObject(this.keys)
+            this.Load()
+        return this.keys
+    }
+
+    static GetKey(id) {
+        keys := this.GetKeys()
+        return keys.Has(id) ? keys[id] : ""
+    }
+
+    static Save(vals, keys := "") {
+        if !IsObject(keys)
+            keys := this.GetKeys()
         path := this.Path()
         for t in Tools.Catalog
             IniWrite(vals.Has(t[2]) ? vals[t[2]] : "", path, "Append", t[2])
-        this.vals := vals
+        for h in Config.Hotkeys
+            IniWrite(keys.Has(h.id) ? keys[h.id] : h.key, path, "Hotkey", h.id)
+        this.vals := vals, this.keys := keys
+    }
+
+    static ParseHotkey(text) {
+        text := Trim(text, " `t")
+        if text = ""
+            return ""
+        mods := {ctrl: false, alt: false, shift: false, win: false}
+        if RegExMatch(text, "[\^!#]") || SubStr(text, 1, 1) = "+" {
+            key := text
+            while key != "" {
+                c := SubStr(key, 1, 1)
+                if c = "^"
+                    mods.ctrl := true
+                else if c = "!"
+                    mods.alt := true
+                else if c = "+"
+                    mods.shift := true
+                else if c = "#"
+                    mods.win := true
+                else
+                    break
+                key := SubStr(key, 2)
+            }
+        } else {
+            parts := StrSplit(text, "+")
+            if parts.Length < 2
+                return ""
+            key := ""
+            for i, p in parts {
+                p := Trim(p, " `t")
+                if i = parts.Length {
+                    key := p
+                    break
+                }
+                switch StrLower(p) {
+                    case "ctrl", "control": mods.ctrl := true
+                    case "alt": mods.alt := true
+                    case "shift": mods.shift := true
+                    case "win", "windows": mods.win := true
+                    default: return ""
+                }
+            }
+        }
+        if !(mods.ctrl || mods.alt || mods.shift || mods.win)
+            return ""
+        key := this.NormalizeKeyName(key)
+        if key = ""
+            return ""
+        return (mods.ctrl ? "^" : "") (mods.alt ? "!" : "") (mods.shift ? "+" : "") (mods.win ? "#" : "") key
+    }
+
+    static NormalizeKeyName(k) {
+        k := Trim(k, " `t")
+        if k = ""
+            return ""
+        if RegExMatch(k, "^[A-Za-z0-9]$")
+            return StrLower(k)
+        if StrLen(k) = 1 && InStr("=-[]\;',./", k)
+            return k
+        l := StrLower(k)
+        if this.KeyMap.Has(l)
+            return this.KeyMap[l]
+        if RegExMatch(l, "^f([1-9]|1[0-9]|2[0-4])$")
+            return StrUpper(l)
+        if RegExMatch(l, "^numpad[0-9]$")
+            return "Numpad" SubStr(l, 7)
+        return ""
+    }
+
+    static HotkeyDisplay(key) {
+        mods := ""
+        while key != "" {
+            c := SubStr(key, 1, 1)
+            if c = "^"
+                mods .= (mods ? "+" : "") "Ctrl"
+            else if c = "!"
+                mods .= (mods ? "+" : "") "Alt"
+            else if c = "+"
+                mods .= (mods ? "+" : "") "Shift"
+            else if c = "#"
+                mods .= (mods ? "+" : "") "Win"
+            else
+                break
+            key := SubStr(key, 2)
+        }
+        if StrLen(key) = 1 && RegExMatch(key, "[a-z]")
+            key := StrUpper(key)
+        return mods = "" ? key : mods "+" key
     }
 }

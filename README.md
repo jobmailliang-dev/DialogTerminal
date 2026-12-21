@@ -44,6 +44,8 @@
 
 ## 快捷键
 
+下表为默认快捷键，可在托盘菜单「设置 → 快捷键」中修改，保存后立即生效。重复按 `Ctrl+P` 可关闭面板。
+
 | 快捷键 | 作用域 | 功能 |
 |---|---|---|
 | `Ctrl+Alt+A` | 全局 | 显示/隐藏测试浮窗；不存在时创建第一个浮窗并显示在总控台输入框正上方；隐藏后再次唤起沿用已有终端，拖动过的浮窗保持原位置 |
@@ -92,7 +94,12 @@
 
 ### 设置
 
-托盘右键菜单 →「设置」打开独立设置窗口，可为 `Ctrl+P` 中的每个 TUI 工具追加启动命令或参数（例如 `--dangerously-skip-permissions`）。追加内容会拼接在工具命令之后（如 `claude --dangerously-skip-permissions`），留空使用默认命令；保存后对新启动的标签页生效，已运行的终端不受影响。设置保存在 `%APPDATA%\DialogTerminal\settings.ini`。
+托盘右键菜单 →「设置」打开独立设置窗口，采用左侧菜单、右侧内容的双栏布局，包含两个页面：
+
+- **终端命令**：为 `Ctrl+P` 中的每个 TUI 工具追加启动命令或参数（例如 `--dangerously-skip-permissions`）。追加内容会拼接在工具命令之后（如 `claude --dangerously-skip-permissions`），留空使用默认命令；保存后对新启动的标签页生效，已运行的终端不受影响。
+- **快捷键**：修改全局、浮窗显示时、浮窗激活时的全部快捷键。输入格式如 `Ctrl+Alt+A`、`Ctrl+Shift+=`，须包含 `Ctrl`/`Alt`/`Shift`/`Win` 至少一个修饰键；不同功能不可使用相同快捷键。每行「默认」按钮可恢复该项默认值，保存后立即重新注册并生效，托盘菜单提示与使用说明同步更新。
+
+设置保存在 `%APPDATA%\DialogTerminal\settings.ini`（快捷键位于 `[Hotkey]` 节，使用 AutoHotkey 写法如 `^!a`）。
 
 ### 终端细节
 
@@ -130,15 +137,15 @@
 
 ```
 DialogTerminal/
-├── DialogTerminal.ahk        # 入口：加载模块、初始化应用、注册全局快捷键
+├── DialogTerminal.ahk        # 入口：加载模块、初始化应用、注册固定快捷键
 ├── src/
 │   ├── Config.ahk            # 全局配置常量
 │   ├── Win32.ahk             # Win32 API 封装（前台窗口、光标、显示器、窗口操作）
 │   ├── Proc.ahk              # 进程快照与查询
 │   ├── HostEnv.ahk           # 环境清理、PATH 工具检测、Clink / WT 路径、关闭标签按键解析
 │   ├── Tools.ahk             # TUI 工具目录与可用工具筛选
-│   ├── Settings.ahk          # 工具追加命令的读取与保存
-│   ├── SettingsDialog.ahk    # 设置窗口 GUI
+│   ├── Settings.ahk          # 工具追加命令与快捷键的读取、校验与保存
+│   ├── SettingsDialog.ahk    # 设置窗口 GUI（终端命令 / 快捷键双栏菜单）
 │   ├── Terminals.ahk         # 终端启动、标签页生命周期、工具绑定与同步
 │   ├── Layout.ahk            # 纯几何计算：网格列数、滚动范围与浮窗坐标
 │   ├── ScrollPanel.ahk       # 原生垂直滚动条窗口与滚动消息处理
@@ -196,12 +203,11 @@ DialogTerminal/
 
 - 多标签页与 `Ctrl+P` 工具绑定依赖 Windows Terminal；回退到 conhost 时只支持单终端浮窗，无法新建标签页。
 - 仅实现垂直滚动；单行浮窗总宽度超出屏幕时无法横向滚动（当前列数已按屏幕宽度限制，通常不会触发）。
-- 目前快捷键为内置固定值，尚不支持配置文件自定义。
 - 仅在 Windows 10/11 与 AutoHotkey v2.0 64 位环境下测试。
 
 ## Roadmap
 
-- 可配置的快捷键与自定义工具列表
+- 自定义工具列表（不依赖默认扫描目录）
 - 多显示器下的布局优化与横向滚动
 - 更细粒度的工具状态显示（运行中 / 已退出 / 未安装）
 - 发布编译版 `DialogTerminal.exe` 与 GitHub Releases 自动构建

@@ -8,6 +8,11 @@ class DialogTerminal {
         this.floaters := [], this.floatersHidden := false, this.badgeSeq := 0
         this.lastFloater := 0, this.floaterReturn := 0
         this.sawFloater := false, this.focusGrace := 0, this.previewId := 0, this.suggestItems := []
+        this.hkBound := Map(), this.hkActions := Map()
+        this.hkCondFloater := ObjBindMethod(this, "FloaterShown")
+        this.hkCondActive := ObjBindMethod(this, "FloaterActive")
+        for h in Config.Hotkeys
+            this.hkActions[h.id] := ObjBindMethod(this, "HotkeyAction", h.id)
         this.watchFn := ObjBindMethod(this, "WatchFloaters")
         this.scroll := ScrollPanel(ObjBindMethod(this, "LayoutFloaters"))
         this.menu := ToolMenu(ObjBindMethod(this, "OnMenuPick"), ObjBindMethod(this, "OnMenuChecked"), ObjBindMethod(this, "FocusFloater"), ObjBindMethod(this, "OnMenuStatus"), ObjBindMethod(this, "OnMenuRename"))
@@ -22,12 +27,68 @@ class DialogTerminal {
         this.bar.OnTextChange(ObjBindMethod(this, "OnBarChange"))
         this.bar.OnSuggestChange(ObjBindMethod(this, "OnSuggestChange"))
         this.bar.OnSuggestPick(ObjBindMethod(this, "OnSuggestPick"))
-        Hotkey "^!a", ObjBindMethod(this, "OpenFloater")
-        Hotkey "^!m", ObjBindMethod(this, "ResetLayout")
-        Hotkey "^i", ObjBindMethod(this, "FocusBar")
+        this.ReloadHotkeys()
         this.exitFn := ObjBindMethod(this, "Shutdown")
         OnExit this.exitFn
         this.tray.Build()
+    }
+
+    ReloadHotkeys(*) {
+        keys := Settings.GetKeys()
+        for h in Config.Hotkeys {
+            old := this.hkBound.Has(h.id) ? this.hkBound[h.id] : ""
+            if old = ""
+                continue
+            this.ApplyHotkeyScope(h.scope)
+            try Hotkey old, , "Off"
+        }
+        HotIf()
+        this.hkBound := Map()
+        for h in Config.Hotkeys {
+            key := keys.Has(h.id) ? keys[h.id] : h.key
+            if key = ""
+                continue
+            try {
+                this.ApplyHotkeyScope(h.scope)
+                Hotkey key, this.hkActions[h.id], "On"
+                this.hkBound[h.id] := key
+            } catch {
+                if key != h.key {
+                    try {
+                        this.ApplyHotkeyScope(h.scope)
+                        Hotkey h.key, this.hkActions[h.id], "On"
+                        this.hkBound[h.id] := h.key
+                    }
+                }
+            }
+        }
+        HotIf()
+    }
+
+    ApplyHotkeyScope(scope) {
+        if scope = "floater"
+            HotIf(this.hkCondFloater)
+        else if scope = "active"
+            HotIf(this.hkCondActive)
+        else
+            HotIf()
+    }
+
+    HotkeyAction(id, *) {
+        switch id {
+            case "Toggle": this.OpenFloater()
+            case "ResetLayout": this.ResetLayout()
+            case "FocusBar": this.FocusBar()
+            case "AddFloater": this.AddFloater()
+            case "CloseFloater": this.CloseFloater()
+            case "PickFloater": this.PickFloater()
+            case "MoveUp": this.MoveFloater("up")
+            case "MoveDown": this.MoveFloater("down")
+            case "MoveLeft": this.MoveFloater("left")
+            case "MoveRight": this.MoveFloater("right")
+            case "ZoomIn": this.ZoomFloaters(1)
+            case "ZoomOut": this.ZoomFloaters(-1)
+        }
     }
 
     OpenFloater(*) {
@@ -524,11 +585,11 @@ class DialogTerminal {
         return false
     }
 
-    FloaterActive() {
+    FloaterActive(*) {
         return this.IsFloater(Win32.Fg())
     }
 
-    FloaterShown() {
+    FloaterShown(*) {
         return this.floaters.Length > 0 && !this.floatersHidden
     }
 

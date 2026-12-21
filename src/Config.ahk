@@ -24,4 +24,18 @@ class Config {
     static BarAccent := "1F6FEB"
     static BarBorder := "D0D7DE"
     static BarFocusColor := "1F6FEB"
+    static Hotkeys := [
+        {id: "Toggle", name: "显示/隐藏测试浮窗", key: "^!a", scope: "global"},
+        {id: "ResetLayout", name: "还原布局", key: "^!m", scope: "global"},
+        {id: "FocusBar", name: "总控台与浮窗切换焦点", key: "^i", scope: "global"},
+        {id: "AddFloater", name: "新增测试浮窗", key: "^n", scope: "floater"},
+        {id: "CloseFloater", name: "关闭当前测试浮窗", key: "^w", scope: "floater"},
+        {id: "PickFloater", name: "选择/切换终端工具", key: "^p", scope: "floater"},
+        {id: "MoveUp", name: "切换到上方浮窗", key: "^Up", scope: "active"},
+        {id: "MoveDown", name: "切换到下方浮窗", key: "^Down", scope: "active"},
+        {id: "MoveLeft", name: "切换到左侧浮窗", key: "^Left", scope: "active"},
+        {id: "MoveRight", name: "切换到右侧浮窗", key: "^Right", scope: "active"},
+        {id: "ZoomIn", name: "放大全部浮窗", key: "^+=", scope: "active"},
+        {id: "ZoomOut", name: "缩小全部浮窗", key: "^+-", scope: "active"}
+    ]
 }
