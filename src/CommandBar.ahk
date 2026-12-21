@@ -151,6 +151,11 @@ class CommandBar {
         DllCall("SetWindowRgn", "ptr", this.hwnd, "ptr", rgn, "int", 1)
     }
 
+    Rect() {
+        this.Place()
+        return {x: this.x, y: this.y, w: this.w, h: this.h}
+    }
+
     Focus() {
         if !this.hwnd
             return

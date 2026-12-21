@@ -7,7 +7,7 @@ class DialogTerminal {
         this.scale := A_ScreenDPI / 96
         this.floaters := [], this.floatersHidden := false, this.badgeSeq := 0
         this.lastFloater := 0, this.floaterReturn := 0
-        this.anchorX := 0, this.anchorY := 0, this.sawFloater := false, this.focusGrace := 0
+        this.sawFloater := false, this.focusGrace := 0
         this.watchFn := ObjBindMethod(this, "WatchFloaters")
         this.scroll := ScrollPanel(ObjBindMethod(this, "LayoutFloaters"))
         this.menu := ToolMenu(ObjBindMethod(this, "OnMenuPick"), ObjBindMethod(this, "OnMenuChecked"), ObjBindMethod(this, "FocusFloater"), ObjBindMethod(this, "OnMenuStatus"))
@@ -36,8 +36,6 @@ class DialogTerminal {
         if fg && !this.IsFloater(fg) && !this.IsBar(fg) && !Win32.Iconic(fg) && !Win32.IsDesktop(fg)
             this.floaterReturn := fg
         Win32.MinimizeUnderDesktop()
-        pt := Win32.CursorPos()
-        this.anchorX := pt.x, this.anchorY := pt.y
         if !this.floaters.Length {
             this.floatersHidden := false
             this.AddFloater()
@@ -67,7 +65,7 @@ class DialogTerminal {
         try {
             WinSetAlwaysOnTop true, "ahk_id " la.hwnd
             tab := {bound: "", tool: "命令提示符", cmd: "", launched: false, pid: la.pid, runAt: 0, title: la.title, id: la.id}
-            item := {hwnd: la.hwnd, w: w, h: h, x: "", y: "", tabs: [tab], active: 1, id: ++this.badgeSeq}
+            item := {hwnd: la.hwnd, w: w, h: h, x: "", y: "", moved: false, tabs: [tab], active: 1, id: ++this.badgeSeq}
             item.badge := Badge(item.id, la.hwnd, s)
             this.floaters.Push(item)
             this.LayoutFloaters()
@@ -195,6 +193,7 @@ class DialogTerminal {
             if item.hwnd = fg {
                 this.lastFloater := item, this.sawFloater := true
                 this.bar.Raise()
+                this.SyncPositions()
                 for it in this.floaters
                     this.SyncBadge(it)
                 return
@@ -208,15 +207,30 @@ class DialogTerminal {
         this.HideFloaters(false)
     }
 
+    SyncPositions() {
+        for item in this.floaters {
+            if item.x = "" || !Win32.IsWindow(item.hwnd) || !Win32.IsVisible(item.hwnd)
+                continue
+            try WinGetPos &x, &y, &w, &h, "ahk_id " item.hwnd
+            catch
+                continue
+            if !w || !h
+                continue
+            if x != item.x || y != item.y || w != item.w || h != item.h
+                item.x := x, item.y := y, item.w := w, item.h := h, item.moved := true
+        }
+    }
+
     LayoutFloaters(*) {
         this.PruneFloaters()
+        this.SyncPositions()
         n := this.floaters.Length
         if !n || this.floatersHidden
             return
-        px := this.anchorX, py := this.anchorY
         s := this.scale, w := this.floaters[1].w, h := this.floaters[1].h, gap := Round(Config.GridGap * s)
-        work := Win32.MonitorAt(px, py)
-        geo := Layout.Compute(n, w, h, gap, work, px, py, s, this.scroll.pos)
+        bar := this.bar.Rect()
+        work := Win32.MonitorAt(bar.x + bar.w // 2, bar.y + bar.h // 2)
+        geo := Layout.Compute(n, w, h, gap, work, bar, s, this.scroll.pos)
         if geo.scrollMax > 0 {
             this.scroll.Show(geo.x0 + geo.gridW + Round(Config.ScrollbarGap * s), work.right, work.top
                 , work.bottom - work.top, s, geo.scrollMax, geo.scroll, geo.scrollStep)
@@ -225,6 +239,11 @@ class DialogTerminal {
             this.scroll.Hide()
         }
         for i, item in this.floaters {
+            if item.moved {
+                if item.badge
+                    this.SyncBadge(item)
+                continue
+            }
             cell := Layout.Cell(geo, i, w, h, gap)
             if cell.x = item.x && cell.y = item.y
                 continue
@@ -328,7 +347,7 @@ class DialogTerminal {
         factor := step > 0 ? 1.1 : 1 / 1.1
         s := this.scale, w := Max(Round(Config.MinWidth * s), Round(this.floaters[1].w * factor)), h := Max(Round(Config.MinHeight * s), Round(this.floaters[1].h * factor))
         for item in this.floaters
-            item.w := w, item.h := h, item.x := "", item.y := ""
+            item.w := w, item.h := h, item.x := "", item.y := "", item.moved := false
         this.LayoutFloaters()
     }
 
@@ -401,6 +420,7 @@ class DialogTerminal {
         this.floatersHidden := true, this.sawFloater := false
         this.scroll.Hide()
         this.bar.Hide()
+        this.SyncPositions()
         for item in this.floaters {
             try WinHide "ahk_id " item.hwnd
             if item.badge

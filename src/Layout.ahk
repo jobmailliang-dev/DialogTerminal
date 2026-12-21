@@ -2,7 +2,7 @@
 #Requires AutoHotkey v2.0
 
 class Layout {
-    static Compute(n, w, h, gap, work, px, py, s, scroll) {
+    static Compute(n, w, h, gap, work, bar, s, scroll) {
         availW := work.right - work.left - 2 * (Round(Config.ScrollbarWidth * s) + Round(Config.ScrollbarGap * s))
         cols := Min(n, Max(1, (availW + gap) // (w + gap)))
         rows := Ceil(n / cols)
@@ -17,13 +17,8 @@ class Layout {
             res.y0 := work.top - res.scroll
             return res
         }
-        x0 := px + Round(14 * s), y0 := py + Round(12 * s)
-        if x0 + gridW > work.right
-            x0 := px - gridW - Round(14 * s)
-        if y0 + gridH > work.bottom
-            y0 := py - gridH - Round(22 * s)
-        res.x0 := Max(work.left, Min(x0, work.right - gridW))
-        res.y0 := Max(work.top, Min(y0, work.bottom - gridH))
+        res.x0 := Max(work.left, Min(bar.x + (bar.w - gridW) // 2, work.right - gridW))
+        res.y0 := Max(work.top, bar.y - gap - gridH)
         return res
     }
 
