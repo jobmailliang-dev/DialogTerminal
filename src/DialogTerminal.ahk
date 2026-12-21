@@ -163,23 +163,30 @@ class DialogTerminal {
         if !item
             return
         SetTimer this.watchFn, 0
-        name := this.ItemLabel(item)
-        while true {
-            ib := InputBox("请输入新名称（仅支持字母和中文，不能包含数字）`n重名无效", "重命名浮窗", "w360 h150", name)
-            if ib.Result != "OK"
-                break
-            name := Trim(ib.Value)
-            if name = ""
-                break
-            err := this.ValidateName(item, name)
-            if err = "" {
-                this.ApplyRename(item, name)
-                break
+        for it in this.floaters
+            try WinSetAlwaysOnTop false, "ahk_id " it.hwnd
+        try {
+            name := this.ItemLabel(item)
+            while true {
+                ib := InputBox("请输入新名称（仅支持字母和中文，不能包含数字）`n重名无效", "重命名浮窗", "w360 h150", name)
+                if ib.Result != "OK"
+                    break
+                name := Trim(ib.Value)
+                if name = ""
+                    break
+                err := this.ValidateName(item, name)
+                if err = "" {
+                    this.ApplyRename(item, name)
+                    break
+                }
+                MsgBox err, Config.Name, "Icon!"
             }
-            MsgBox err, Config.Name, "Icon!"
+        } finally {
+            for it in this.floaters
+                try WinSetAlwaysOnTop true, "ahk_id " it.hwnd
+            if this.FloaterShown()
+                SetTimer this.watchFn, Config.WatchInterval
         }
-        if this.FloaterShown()
-            SetTimer this.watchFn, Config.WatchInterval
         try this.FocusFloater(item)
     }
 
