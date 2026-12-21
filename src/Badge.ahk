@@ -49,6 +49,11 @@ class Badge {
             try this.gui.Hide()
     }
 
+    Raise() {
+        if this.Alive()
+            Win32.TopMost(this.gui.Hwnd)
+    }
+
     Destroy() {
         if IsObject(this.gui)
             try this.gui.Destroy()

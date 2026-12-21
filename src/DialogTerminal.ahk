@@ -276,6 +276,9 @@ class DialogTerminal {
                 SetTimer this.watchFn, Config.WatchInterval
         }
         try this.FocusFloater(item)
+        for it in this.floaters
+            if it.badge
+                try it.badge.Raise()
     }
 
     ValidateName(item, name) {
