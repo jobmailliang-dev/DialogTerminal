@@ -334,6 +334,7 @@ class DialogTerminal {
             SetTimer this.watchFn, 0
             this.menu.Close(false)
             this.floatersHidden := false
+            this.bar.Clear()
             this.bar.Hide()
             this.scroll.Reset(), this.scroll.Hide()
         }
@@ -383,6 +384,7 @@ class DialogTerminal {
     ZoomFloaters(step, *) {
         if !this.floaters.Length || this.floatersHidden
             return
+        this.bar.Clear()
         factor := step > 0 ? 1.1 : 1 / 1.1
         s := this.scale, w := Max(Round(Config.MinWidth * s), Round(this.floaters[1].w * factor)), h := Max(Round(Config.MinHeight * s), Round(this.floaters[1].h * factor))
         for item in this.floaters
@@ -394,6 +396,7 @@ class DialogTerminal {
     ResetLayout(*) {
         if !this.FloaterShown()
             return
+        this.bar.Clear()
         size := Round(Config.DefaultSize * this.scale)
         for item in this.floaters
             item.w := size, item.h := size, item.x := "", item.y := "", item.moved := false, item.preview := 0
@@ -468,7 +471,6 @@ class DialogTerminal {
             if item.hwnd = fg
                 this.lastFloater := item
         this.floatersHidden := true, this.sawFloater := false
-        this.EndPreview()
         this.scroll.Hide()
         this.bar.Hide()
         this.SyncPositions()
@@ -535,6 +537,7 @@ class DialogTerminal {
             SetTimer this.watchFn, 0
             this.menu.Close(false)
             this.floatersHidden := false
+            this.bar.Clear()
             this.bar.Hide()
             this.scroll.Reset(), this.scroll.Hide()
             return
@@ -551,6 +554,7 @@ class DialogTerminal {
         this.previewId := 0
         list := this.floaters, this.floaters := [], this.floatersHidden := false, this.lastFloater := 0, this.badgeSeq := 0
         this.scroll.Reset(), this.scroll.Hide()
+        this.bar.Clear()
         this.bar.Hide()
         for item in list {
             if item.badge

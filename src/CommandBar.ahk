@@ -125,11 +125,18 @@ class CommandBar {
 
     Hide() {
         this.focused := false
-        if this.edit.Value != ""
-            this.edit.Value := ""
         this.SyncPlaceholder()
         if IsObject(this.gui) && this.hwnd
             try this.gui.Hide()
+    }
+
+    Clear() {
+        if !IsObject(this.edit) || this.edit.Value = ""
+            return
+        this.edit.Value := ""
+        this.SyncPlaceholder()
+        if this.changeFn
+            this.changeFn.Call("")
     }
 
     Register(pattern, handler) {
@@ -140,8 +147,6 @@ class CommandBar {
         text := Trim(this.edit.Value)
         if text = ""
             return
-        this.edit.Value := ""
-        this.OnChange()
         for item in this.handlers
             if RegExMatch(text, item.pattern, &m) {
                 item.handler.Call(text, m)
