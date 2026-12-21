@@ -6,7 +6,7 @@ class DialogTerminal {
         Win32.EnableDpiAwareness()
         this.scale := A_ScreenDPI / 96
         this.floaters := [], this.floatersHidden := false, this.badgeSeq := 0
-        this.lastFloater := 0, this.floaterReturn := 0
+        this.lastFloater := 0, this.floaterReturn := 0, this.barReturn := false
         this.sawFloater := false, this.focusGrace := 0, this.previewId := 0, this.suggestItems := []
         this.hkBound := Map(), this.hkActions := Map()
         this.hkCondFloater := ObjBindMethod(this, "FloaterShown")
@@ -752,6 +752,7 @@ class DialogTerminal {
         for item in this.floaters
             if item.hwnd = fg
                 this.lastFloater := item
+        this.barReturn := this.IsBar(fg)
         this.floatersHidden := true, this.sawFloater := false
         this.scroll.Hide()
         this.bar.Hide()
@@ -772,6 +773,8 @@ class DialogTerminal {
         this.PruneFloaters()
         if !this.floaters.Length
             return
+        toBar := this.barReturn
+        this.barReturn := false
         this.floatersHidden := false, this.sawFloater := false, this.focusGrace := A_TickCount + Config.FocusGraceMs
         this.bar.Show()
         for item in this.floaters {
@@ -782,10 +785,17 @@ class DialogTerminal {
                 item.badge.Show()
         }
         this.LayoutFloaters()
-        item := this.lastFloater ? this.lastFloater : this.floaters[1]
-        try WinActivate "ahk_id " item.hwnd
-        if Win32.Fg() = item.hwnd
-            this.sawFloater := true
+        okBar := false
+        if toBar {
+            this.bar.Focus()
+            okBar := this.bar.IsForeground()
+        }
+        if !okBar {
+            item := this.lastFloater ? this.lastFloater : this.floaters[1]
+            try WinActivate "ahk_id " item.hwnd
+            if Win32.Fg() = item.hwnd
+                this.sawFloater := true
+        }
         this.bar.Raise()
         SetTimer this.watchFn, Config.WatchInterval
     }
