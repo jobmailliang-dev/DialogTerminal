@@ -27,6 +27,7 @@ class DialogTerminal {
         this.bar.OnTextChange(ObjBindMethod(this, "OnBarChange"))
         this.bar.OnSuggestChange(ObjBindMethod(this, "OnSuggestChange"))
         this.bar.OnSuggestPick(ObjBindMethod(this, "OnSuggestPick"))
+        this.bar.OnResize(ObjBindMethod(this, "OnBarResize"))
         this.ReloadHotkeys()
         this.exitFn := ObjBindMethod(this, "Shutdown")
         OnExit this.exitFn
@@ -262,6 +263,28 @@ class DialogTerminal {
         return this.bar && this.bar.IsForeground()
     }
 
+    BarSuggestActive() {
+        return this.BarActive() && this.bar.SuggestActive()
+    }
+
+    BarNewline(*) {
+        if this.bar
+            this.bar.NewLine()
+    }
+
+    OnBarResize() {
+        if !this.FloaterShown()
+            return
+        this.LayoutFloaters()
+        for item in this.floaters {
+            if item.preview && item.id = this.previewId {
+                this.PlacePreviewDefault(item)
+                break
+            }
+        }
+        this.bar.RaiseSuggest()
+    }
+
     BarNav(step, *) {
         if !this.bar || !this.bar.SuggestActive()
             return
@@ -329,13 +352,17 @@ class DialogTerminal {
         if !id || !this.FloaterShown()
             return this.bar.RaiseSuggest()
         item.preview := {x: item.x, y: item.y, w: item.w, h: item.h}
+        this.PlacePreviewDefault(item)
+        this.previewId := id
+        this.bar.RaiseSuggest()
+    }
+
+    PlacePreviewDefault(item) {
         bar := this.bar.Rect(), s := this.scale, gap := Round(Config.GridGap * s)
         work := Win32.MonitorAt(bar.x + bar.w // 2, bar.y + bar.h // 2)
         geo := Layout.Compute(1, item.w, item.h, gap, work, bar, s, 0)
         item.x := geo.x0, item.y := geo.y0
         this.PlaceFloater(item)
-        this.previewId := id
-        this.bar.RaiseSuggest()
     }
 
     EndPreview() {
