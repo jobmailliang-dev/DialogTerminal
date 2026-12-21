@@ -454,8 +454,6 @@ class CommandBar {
             return
         this.Place()
         this.Refocus()
-        if this.IsForeground()
-            this.SelectRange(0, -1)
     }
 
     IsForeground(hwnd := 0) {
