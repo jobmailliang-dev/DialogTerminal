@@ -177,7 +177,6 @@ class DialogTerminal {
         if this.floatersHidden
             this.ShowFloaters()
         this.PreviewFloater(item)
-        this.FocusFloater(item)
         this.RevealFloater(item)
     }
 
