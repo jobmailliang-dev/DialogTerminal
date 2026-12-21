@@ -426,8 +426,10 @@ class DialogTerminal {
             this.scroll.Reset(), this.scroll.Hide()
             return
         }
-        if !this.floatersHidden
+        if !this.floatersHidden {
+            this.LayoutFloaters()
             try WinActivate "ahk_id " this.floaters[Min(idx, this.floaters.Length)].hwnd
+        }
     }
 
     CloseFloaters(*) {
