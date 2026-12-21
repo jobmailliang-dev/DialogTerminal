@@ -239,6 +239,7 @@ class DialogTerminal {
             this.scroll.Hide()
         }
         for i, item in this.floaters {
+            ; 拖动/缩放过的浮窗保留原位置，其余按总控输入框正上方默认网格排布
             if item.moved {
                 if item.badge
                     this.SyncBadge(item)

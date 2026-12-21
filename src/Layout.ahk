@@ -17,6 +17,8 @@ class Layout {
             res.y0 := work.top - res.scroll
             return res
         }
+        ; 默认位置：网格水平居中于总控输入框正上方（x0 = bar.x + (bar.w - gridW) // 2），
+        ; 底边贴在输入框顶部上方 gap 处（y0 = bar.y - gap - gridH），均限位在工作区内
         res.x0 := Max(work.left, Min(bar.x + (bar.w - gridW) // 2, work.right - gridW))
         res.y0 := Max(work.top, bar.y - gap - gridH)
         return res
