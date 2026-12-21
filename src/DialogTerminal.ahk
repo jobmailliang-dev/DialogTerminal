@@ -7,7 +7,7 @@ class DialogTerminal {
         this.scale := A_ScreenDPI / 96
         this.floaters := [], this.floatersHidden := false, this.badgeSeq := 0
         this.lastFloater := 0, this.floaterReturn := 0
-        this.sawFloater := false, this.focusGrace := 0, this.previewId := 0
+        this.sawFloater := false, this.focusGrace := 0, this.previewId := 0, this.suggestItems := []
         this.watchFn := ObjBindMethod(this, "WatchFloaters")
         this.scroll := ScrollPanel(ObjBindMethod(this, "LayoutFloaters"))
         this.menu := ToolMenu(ObjBindMethod(this, "OnMenuPick"), ObjBindMethod(this, "OnMenuChecked"), ObjBindMethod(this, "FocusFloater"), ObjBindMethod(this, "OnMenuStatus"), ObjBindMethod(this, "OnMenuRename"))
@@ -19,8 +19,9 @@ class DialogTerminal {
     Start(*) {
         ClaudeState.Init()
         this.bar := CommandBar(this.scale)
-        this.bar.Register(".+", ObjBindMethod(this, "FocusCommand"))
-        this.bar.OnTextChange(ObjBindMethod(this, "PreviewCommand"))
+        this.bar.OnTextChange(ObjBindMethod(this, "OnBarChange"))
+        this.bar.OnSuggestChange(ObjBindMethod(this, "OnSuggestChange"))
+        this.bar.OnSuggestPick(ObjBindMethod(this, "OnSuggestPick"))
         Hotkey "^!a", ObjBindMethod(this, "OpenFloater")
         Hotkey "^!m", ObjBindMethod(this, "ResetLayout")
         Hotkey "^i", ObjBindMethod(this, "FocusBar")
@@ -115,15 +116,115 @@ class DialogTerminal {
         return 0
     }
 
-    PreviewCommand(text) {
-        text := Trim(text)
-        item := text = "" ? 0 : this.FindFloater(text)
-        id := item ? item.id : 0
+    OnBarChange(raw) {
+        pos := InStr(raw, "@", , -1)
+        if pos && !RegExMatch(SubStr(raw, pos + 1), "\s") {
+            partial := SubStr(raw, pos + 1)
+            items := [], labels := [], keep := 0
+            for it in this.floaters {
+                if !Win32.IsWindow(it.hwnd)
+                    continue
+                label := this.ItemLabel(it)
+                if partial = "" || InStr(label, partial, false) {
+                    items.Push(it), labels.Push(label)
+                    if this.bar.SuggestActive() && label = this.bar.SuggestLabel()
+                        keep := items.Length
+                }
+            }
+            if !items.Length || !this.FloaterShown() {
+                this.bar.HideSuggest(), this.suggestItems := []
+                return this.PreviewFloater(0)
+            }
+            idx := keep ? keep : 1
+            this.suggestItems := items
+            this.bar.ShowSuggest(labels, idx)
+            this.PreviewFloater(items[idx])
+            return
+        }
+        this.bar.HideSuggest(), this.suggestItems := []
+        this.PreviewFloater(this.FindTokenFloater(raw))
+    }
+
+    FindTokenFloater(text) {
+        pos := 1, found := 0
+        while pos <= StrLen(text) && (p := RegExMatch(text, "@([^\s@]+)", &m, pos)) {
+            it := this.FindFloater(m[1])
+            if it
+                found := it
+            pos := p + m.Len
+        }
+        return found
+    }
+
+    OnSuggestChange(idx) {
+        if idx && idx <= this.suggestItems.Length
+            this.PreviewFloater(this.suggestItems[idx])
+    }
+
+    OnSuggestPick(idx) {
+        this.ConfirmSuggest(idx)
+    }
+
+    ConfirmSuggest(idx) {
+        if !idx || idx > this.suggestItems.Length
+            return
+        item := this.suggestItems[idx]
+        raw := this.bar.GetText()
+        pos := InStr(raw, "@", , -1)
+        raw := pos ? SubStr(raw, 1, pos - 1) : ""
+        this.bar.HideSuggest(), this.suggestItems := []
+        this.bar.SetText(raw "@" this.ItemLabel(item) " ")
+        if this.floatersHidden
+            this.ShowFloaters()
+        this.PreviewFloater(item)
+        this.FocusFloater(item)
+        this.RevealFloater(item)
+    }
+
+    BarActive() {
+        return this.bar && this.bar.IsForeground()
+    }
+
+    BarNav(step, *) {
+        if !this.bar || !this.bar.SuggestActive()
+            return
+        idx := this.bar.MoveSuggest(step)
+        if idx
+            this.OnSuggestChange(idx)
+    }
+
+    BarEsc(*) {
+        if !this.bar || !this.bar.SuggestActive()
+            return
+        this.bar.HideSuggest(), this.suggestItems := []
+        this.PreviewFloater(this.FindTokenFloater(this.bar.GetText()))
+    }
+
+    BarEnter(*) {
+        if !this.bar
+            return
+        if this.bar.SuggestActive()
+            return this.ConfirmSuggest(this.bar.SuggestIndex())
+        text := this.bar.GetText()
+        if Trim(text, " `t`r`n") = ""
+            return
+        item := this.FindTokenFloater(text)
+        if !item
+            return this.bar.Submit()
+        if this.floatersHidden
+            this.ShowFloaters()
+        this.PreviewFloater(item)
+        this.FocusFloater(item)
+        this.RevealFloater(item)
+    }
+
+    PreviewFloater(item) {
+        id := item && Win32.IsWindow(item.hwnd) ? item.id : 0
         if id = this.previewId
-            return
+            return this.bar.RaiseSuggest()
         this.EndPreview()
-        if !item || !this.FloaterShown()
-            return
+        if !id || !this.FloaterShown()
+            return this.bar.RaiseSuggest()
         item.preview := {x: item.x, y: item.y, w: item.w, h: item.h}
         bar := this.bar.Rect(), s := this.scale, gap := Round(Config.GridGap * s)
         work := Win32.MonitorAt(bar.x + bar.w // 2, bar.y + bar.h // 2)
@@ -131,6 +232,7 @@ class DialogTerminal {
         item.x := geo.x0, item.y := geo.y0
         this.PlaceFloater(item)
         this.previewId := id
+        this.bar.RaiseSuggest()
     }
 
     EndPreview() {
@@ -143,20 +245,6 @@ class DialogTerminal {
             if Win32.IsWindow(item.hwnd) && Win32.IsVisible(item.hwnd)
                 this.PlaceFloater(item)
         }
-    }
-
-    FocusCommand(text, *) {
-        this.FocusByName(text)
-    }
-
-    FocusByName(name) {
-        item := this.FindFloater(name)
-        if !item
-            return
-        if this.floatersHidden
-            this.ShowFloaters()
-        this.FocusFloater(item)
-        this.RevealFloater(item)
     }
 
     OnMenuRename(item) {
@@ -211,12 +299,13 @@ class DialogTerminal {
     }
 
     ApplyRename(item, name) {
+        old := this.ItemLabel(item)
         item.name := name
         if item.badge
             item.badge.SetText(name)
         this.SyncBadge(item)
         if this.previewId = item.id
-            this.bar.SetText(name)
+            this.bar.SetText(StrReplace(this.bar.GetText(), "@" old, "@" name))
     }
 
     IsBar(hwnd) {
