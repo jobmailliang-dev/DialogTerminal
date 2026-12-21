@@ -5,7 +5,7 @@ class DialogTerminal {
     __New() {
         Win32.EnableDpiAwareness()
         this.scale := A_ScreenDPI / 96
-        this.floaters := [], this.floatersHidden := false
+        this.floaters := [], this.floatersHidden := false, this.badgeSeq := 0
         this.lastFloater := 0, this.floaterReturn := 0
         this.anchorX := 0, this.anchorY := 0, this.sawFloater := false, this.focusGrace := 0, this.followMouse := false
         this.watchFn := ObjBindMethod(this, "WatchFloaters")
@@ -61,7 +61,8 @@ class DialogTerminal {
         }
         WinSetAlwaysOnTop true, "ahk_id " la.hwnd
         tab := {bound: "", tool: "命令提示符", cmd: "", launched: false, pid: la.pid, runAt: 0, title: la.title, id: la.id}
-        item := {hwnd: la.hwnd, w: w, h: h, x: "", y: "", tabs: [tab], active: 1}
+        item := {hwnd: la.hwnd, w: w, h: h, x: "", y: "", tabs: [tab], active: 1, id: ++this.badgeSeq}
+        item.badge := Badge(item.id, la.hwnd, s)
         this.floaters.Push(item)
         this.LayoutFloaters()
         try WinActivate "ahk_id " la.hwnd
@@ -234,11 +235,16 @@ class DialogTerminal {
         for item in this.floaters {
             if Win32.IsWindow(item.hwnd)
                 keep.Push(item)
-            else if item = this.lastFloater
-                this.lastFloater := 0
+            else {
+                if item.badge
+                    item.badge.Destroy()
+                if item = this.lastFloater
+                    this.lastFloater := 0
+            }
         }
         this.floaters := keep
         if !this.floaters.Length {
+            this.badgeSeq := 0
             SetTimer this.watchFn, 0
             this.menu.Close(false)
             this.floatersHidden := false
@@ -256,6 +262,14 @@ class DialogTerminal {
             return
         if aw > 0 && ah > 0
             item.w := aw, item.h := ah
+        if item.badge {
+            rect := Buffer(16), DllCall("GetClientRect", "ptr", item.hwnd, "ptr", rect)
+            pt := Buffer(8), NumPut("int", 0, "int", 0, pt)
+            DllCall("ClientToScreen", "ptr", item.hwnd, "ptr", pt)
+            cr := NumGet(pt, 0, "int") + NumGet(rect, 8, "int")
+            cb := NumGet(pt, 4, "int") + NumGet(rect, 12, "int")
+            item.badge.MoveTo(cr - item.badge.w, cb - item.badge.h)
+        }
     }
 
     IsFloater(hwnd) {
@@ -350,8 +364,11 @@ class DialogTerminal {
                 this.lastFloater := item
         this.floatersHidden := true, this.sawFloater := false
         this.scroll.Hide()
-        for item in this.floaters
+        for item in this.floaters {
             try WinHide "ahk_id " item.hwnd
+            if item.badge
+                item.badge.Hide()
+        }
         hwnd := this.floaterReturn
         if restoreFocus && hwnd && Win32.IsWindow(hwnd) && Win32.IsVisible(hwnd) && !Win32.Iconic(hwnd)
             try WinActivate "ahk_id " hwnd
@@ -368,6 +385,8 @@ class DialogTerminal {
             if this.followMouse
                 item.x := "", item.y := ""
             try WinShow "ahk_id " item.hwnd
+            if item.badge
+                item.badge.Show()
         }
         this.LayoutFloaters()
         item := this.lastFloater ? this.lastFloater : this.floaters[1]
@@ -394,10 +413,13 @@ class DialogTerminal {
         if !idx
             return
         it := this.floaters.RemoveAt(idx)
+        if it.badge
+            it.badge.Destroy()
         if it = this.lastFloater
             this.lastFloater := 0
         Win32.Close(it.hwnd)
         if !this.floaters.Length {
+            this.badgeSeq := 0
             SetTimer this.watchFn, 0
             this.menu.Close(false)
             this.floatersHidden := false
@@ -411,10 +433,13 @@ class DialogTerminal {
     CloseFloaters(*) {
         SetTimer this.watchFn, 0
         this.menu.Close(false)
-        list := this.floaters, this.floaters := [], this.floatersHidden := false, this.lastFloater := 0
+        list := this.floaters, this.floaters := [], this.floatersHidden := false, this.lastFloater := 0, this.badgeSeq := 0
         this.scroll.Reset(), this.scroll.Hide()
-        for item in list
+        for item in list {
+            if item.badge
+                item.badge.Destroy()
             Win32.Close(item.hwnd)
+        }
     }
 
     Shutdown(*) {

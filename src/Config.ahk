@@ -14,4 +14,6 @@ class Config {
     static FocusGraceMs := 1500
     static ScrollbarWidth := 17
     static ScrollbarGap := 6
+    static BadgeSize := 20
+    static BadgeColor := "1F6FEB"
 }

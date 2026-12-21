@@ -14,6 +14,7 @@
 #Include src\Terminals.ahk
 #Include src\Layout.ahk
 #Include src\ScrollPanel.ahk
+#Include src\Badge.ahk
 #Include src\ToolMenu.ahk
 #Include src\Tray.ahk
 #Include src\DialogTerminal.ahk
