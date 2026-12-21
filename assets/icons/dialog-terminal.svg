@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">DialogTerminal</title>
+  <desc id="desc">两扇错位浮窗，前景终端中显示命令提示符，薄荷青后窗向右上方浮出。</desc>
+  <defs>
+    <linearGradient id="mint" x1="144" y1="48" x2="464" y2="368" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#A0F5D5"/>
+      <stop offset="1" stop-color="#35CDBB"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="48" y1="144" x2="416" y2="464" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#243A4B"/>
+      <stop offset="1" stop-color="#101D2C"/>
+    </linearGradient>
+  </defs>
+  <rect x="144" y="48" width="320" height="320" rx="56" fill="url(#mint)"/>
+  <rect x="48" y="144" width="368" height="320" rx="56" fill="url(#ink)"/>
+  <path d="M96 216H368" stroke="#3C5363" stroke-width="6" stroke-linecap="round"/>
+  <path d="M96 184H136" stroke="#8298A7" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="364" cy="184" r="6" fill="#80EDCD"/>
+  <path d="M128 268L176 312L128 356" stroke="#F2F7FA" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M240 356H312" stroke="#80EDCD" stroke-width="28" stroke-linecap="round"/>
+</svg>

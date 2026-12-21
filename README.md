@@ -127,6 +127,8 @@ DialogTerminal/
 │   ├── ToolMenu.ahk          # Ctrl+P 工具面板 GUI
 │   ├── Tray.ahk              # 托盘菜单、开机启动、使用说明
 │   └── DialogTerminal.ahk    # 核心控制器：浮窗管理、显示/隐藏、切换、缩放、跟随、监听
+├── assets/
+│   └── icons/                # 应用 Logo 与托盘图标（SVG / ICO）
 ├── .gitignore
 └── README.md
 ```
@@ -155,6 +157,14 @@ DialogTerminal/
 - `Ctrl+Alt+M` 鼠标跟随与悬停暂停
 
 临时测试脚本请放在仓库外部，不提交到版本库。
+
+### 编译 EXE
+
+```powershell
+& 'C:\Program Files\AutoHotkey\Compiler\Ahk2Exe.exe' /in '.\DialogTerminal.ahk' /out '.\dist\DialogTerminal.exe' /base 'C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe' /compress 0 /silent verbose
+```
+
+脚本顶部的 `;@Ahk2Exe-SetMainIcon` 会使用 `assets\icons\dialog-terminal.ico` 作为 EXE 图标；托盘图标 `assets\icons\tray.ico` 会自动打包并在运行时释放到 `%APPDATA%\DialogTerminal\tray.ico`。
 
 ### 代码约定
 

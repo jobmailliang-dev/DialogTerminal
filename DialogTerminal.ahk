@@ -1,4 +1,5 @@
 ; Copyright (C) 2026 lei.liang
+;@Ahk2Exe-SetMainIcon assets\icons\dialog-terminal.ico
 #Requires AutoHotkey v2.0
 #SingleInstance Force
 

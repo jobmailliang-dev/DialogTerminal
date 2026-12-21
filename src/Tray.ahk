@@ -24,7 +24,21 @@ class Tray {
         A_TrayMenu.Add "重启", (*) => Reload()
         A_TrayMenu.Add "退出", (*) => ExitApp()
         A_TrayMenu.Default := Tray.ItemToggle
+        Tray.ApplyIcon()
         A_IconTip := Config.TrayTip
+    }
+
+    static ApplyIcon() {
+        icon := A_ScriptDir "\assets\icons\tray.ico"
+        if A_IsCompiled {
+            dir := A_AppData "\" Config.Name
+            DirCreate dir
+            icon := dir "\tray.ico"
+            try FileInstall "assets\icons\tray.ico", icon, true
+            if !FileExist(icon)
+                return TraySetIcon(A_ScriptFullPath, 1, true)
+        }
+        TraySetIcon icon, 1, true
     }
 
     SetFollow(on) {

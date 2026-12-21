@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="#F2F7FA" role="img" aria-labelledby="title desc">
+  <title id="title">DialogTerminal 浅色单色托盘图标</title>
+  <desc id="desc">适用于深色任务栏，透明背景，保留双浮窗与命令提示符。</desc>
+  <path d="M5 1H13A2 2 0 0 1 15 3V10H14V3A1 1 0 0 0 13 2H5Z"/>
+  <path fill-rule="evenodd" d="M3 4H11A2 2 0 0 1 13 6V13A2 2 0 0 1 11 15H3A2 2 0 0 1 1 13V6A2 2 0 0 1 3 4ZM3 5A1 1 0 0 0 2 6V13A1 1 0 0 0 3 14H11A1 1 0 0 0 12 13V6A1 1 0 0 0 11 5Z"/>
+  <path d="M4 7L7 10L4 13L3 12L5 10L3 8ZM8 11H11V13H8Z"/>
+</svg>
