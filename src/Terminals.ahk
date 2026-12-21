@@ -212,36 +212,43 @@ class Terminals {
         wt := HostEnv.WtPath()
         if wt
             tries.InsertAt(1, ['"' wt '" -w new --title "' title '" ' arg, "CASCADIA_HOSTING_WINDOW_CLASS"])
-        for t in tries {
-            before := WinGetList("ahk_class " t[2])
-            cmds := Proc.CmdPids()
-            try Run(t[1])
-            catch
-                continue
-            Loop 80 {
-                Sleep 25
-                for win in WinGetList("ahk_class " t[2]) {
-                    known := false
-                    for old in before
-                        if old = win
-                            known := true
-                    if !known {
-                        pid := 0
-                        Loop 40 {
-                            for p in Proc.Snapshot()
-                                if p.name = "cmd.exe" && !cmds.Has(p.pid) {
-                                    pid := p.pid
+        oldDHW := A_DetectHiddenWindows
+        DetectHiddenWindows true
+        try {
+            for t in tries {
+                before := WinGetList("ahk_class " t[2])
+                cmds := Proc.CmdPids()
+                try Run(t[1])
+                catch
+                    continue
+                Loop 80 {
+                    Sleep 25
+                    for win in WinGetList("ahk_class " t[2]) {
+                        known := false
+                        for old in before
+                            if old = win
+                                known := true
+                        if !known {
+                            DllCall("ShowWindow", "ptr", win, "int", 0)
+                            pid := 0
+                            Loop 40 {
+                                if DllCall("IsWindowVisible", "ptr", win)
+                                    DllCall("ShowWindow", "ptr", win, "int", 0)
+                                for p in Proc.Snapshot()
+                                    if p.name = "cmd.exe" && !cmds.Has(p.pid) {
+                                        pid := p.pid
+                                        break
+                                    }
+                                if pid
                                     break
-                                }
-                            if pid
-                                break
-                            Sleep 25
+                                Sleep 25
+                            }
+                            return {hwnd: win, pid: pid, title: title, id: id}
                         }
-                        return {hwnd: win, pid: pid, title: title, id: id}
                     }
                 }
             }
-        }
-        return 0
+            return 0
+        } finally DetectHiddenWindows oldDHW
     }
 }

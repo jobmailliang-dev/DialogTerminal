@@ -59,12 +59,24 @@ class DialogTerminal {
                 SetTimer this.watchFn, this.TimerInterval()
             return
         }
-        WinSetAlwaysOnTop true, "ahk_id " la.hwnd
-        tab := {bound: "", tool: "命令提示符", cmd: "", launched: false, pid: la.pid, runAt: 0, title: la.title, id: la.id}
-        item := {hwnd: la.hwnd, w: w, h: h, x: "", y: "", tabs: [tab], active: 1, id: ++this.badgeSeq}
-        item.badge := Badge(item.id, la.hwnd, s)
-        this.floaters.Push(item)
-        this.LayoutFloaters()
+        oldDHW := A_DetectHiddenWindows
+        DetectHiddenWindows true
+        try {
+            WinSetAlwaysOnTop true, "ahk_id " la.hwnd
+            tab := {bound: "", tool: "命令提示符", cmd: "", launched: false, pid: la.pid, runAt: 0, title: la.title, id: la.id}
+            item := {hwnd: la.hwnd, w: w, h: h, x: "", y: "", tabs: [tab], active: 1, id: ++this.badgeSeq}
+            item.badge := Badge(item.id, la.hwnd, s)
+            this.floaters.Push(item)
+            this.LayoutFloaters()
+            try WinShow "ahk_id " la.hwnd
+            Loop 100 {
+                if DllCall("IsWindowVisible", "ptr", la.hwnd)
+                    break
+                Sleep 10
+            }
+            if item.badge
+                item.badge.Show()
+        } finally DetectHiddenWindows oldDHW
         try WinActivate "ahk_id " la.hwnd
         if Win32.Fg() = la.hwnd
             this.sawFloater := true
