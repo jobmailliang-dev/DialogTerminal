@@ -5,7 +5,7 @@ class CommandBar {
     __New(s) {
         this.scale := s, this.handlers := [], this.hwnd := 0, this.x := "", this.y := ""
         this.focused := false, this.updating := false, this.suggestOpen := false, this.suggestLabels := [], this.suggestIdx := 0
-        this.changeFn := "", this.suggestChangeFn := "", this.suggestPickFn := "", this.suggestGui := "", this.suggestLb := "", this.suggestLbHwnd := 0, this.oldProc := 0, this.parentCb := 0, this.hadAt := false, this.lastText := "", this.resizeFn := ""
+        this.changeFn := "", this.suggestChangeFn := "", this.suggestPickFn := "", this.suggestGui := "", this.suggestLb := "", this.suggestLbHwnd := 0, this.oldProc := 0, this.parentCb := 0, this.editOldProc := 0, this.editCb := 0, this.swallowBack := false, this.hadAt := false, this.lastText := "", this.resizeFn := ""
         this.w := Round(Config.BarWidth * s), this.lines := 1
         this.padTop := Round(10 * s), this.padBottom := Round(8 * s), this.footGap := Round(4 * s), this.footerH := Round(16 * s)
         this.lineH := Round(22 * s), this.padL := Round(14 * s), this.padR := Round(14 * s), this.iconSize := Round(22 * s), this.iconGap := Round(10 * s)
@@ -35,6 +35,9 @@ class CommandBar {
         OnMessage(0x0138, this.onColor)
         this.parentCb := CallbackCreate(this.onCmd, "Fast", 4)
         this.oldProc := DllCall("SetWindowLongPtrW", "ptr", this.hwnd, "int", -4, "ptr", this.parentCb, "ptr")
+        this.onEdit := ObjBindMethod(this, "EditMessage")
+        this.editCb := CallbackCreate(this.onEdit, "Fast", 4)
+        this.editOldProc := DllCall("SetWindowLongPtrW", "ptr", this.editHwnd, "int", -4, "ptr", this.editCb, "ptr")
         this.EnsureSuggest()
         this.Highlight()
         this.SyncPlaceholder()
@@ -63,6 +66,77 @@ class CommandBar {
         CommandBar.SM(hwnd, 0x00C5, 2000, 0)
         CommandBar.SM(hwnd, 0x00D3, 3, 0)
         return hwnd
+    }
+
+    EditMessage(hwnd, msg, wParam, lParam) {
+        if msg = 0x0100 {
+            this.swallowBack := false
+            if wParam = 0x08 && (DllCall("GetAsyncKeyState", "int", 0x11, "short") & 0x8000) {
+                this.SmartDeleteBack()
+                this.swallowBack := true
+                return 0
+            }
+        } else if msg = 0x0102 && this.swallowBack && (wParam = 0x08 || wParam = 0x7F) {
+            this.swallowBack := false
+            return 0
+        }
+        return DllCall("CallWindowProcW", "ptr", this.editOldProc, "ptr", hwnd, "uint", msg, "ptr", wParam, "ptr", lParam, "ptr")
+    }
+
+    static CharKind(text, pos) {
+        c := Ord(SubStr(text, pos, 1))
+        if c = 0x20 || c = 0x09 || c = 0x0A || c = 0x0D || c = 0x3000
+            return "space"
+        if (c >= 0x3400 && c <= 0x4DBF) || (c >= 0x4E00 && c <= 0x9FFF) || (c >= 0xF900 && c <= 0xFAFF)
+            || (c >= 0x3040 && c <= 0x30FF) || (c >= 0xAC00 && c <= 0xD7AF)
+            return "cjk"
+        if (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A) || c = 0x5F
+            || (c >= 0xFF10 && c <= 0xFF19) || (c >= 0xFF21 && c <= 0xFF3A) || (c >= 0xFF41 && c <= 0xFF5A)
+            return "word"
+        return "other"
+    }
+
+    static PrevUnitStart(text, pos) {
+        if RegExMatch(SubStr(text, 1, pos), "@[^\s@]*$", &m)
+            return m.Pos - 1
+        kind := CommandBar.CharKind(text, pos)
+        while pos > 1 && CommandBar.CharKind(text, pos - 1) = kind
+            pos--
+        return pos - 1
+    }
+
+    GetRangeText(cpMin, cpMax) {
+        n := cpMax - cpMin
+        if n <= 0 || !this.editHwnd || !Win32.IsWindow(this.editHwnd)
+            return ""
+        buf := Buffer((n + 2) * 2, 0), tr := Buffer(16, 0)
+        NumPut("int", cpMin, tr, 0), NumPut("int", cpMax, tr, 4), NumPut("ptr", buf.Ptr, tr, 8)
+        CommandBar.SM(this.editHwnd, 0x044B, 0, tr.Ptr)
+        return StrGet(buf)
+    }
+
+    SmartDeleteBack() {
+        hwnd := this.editHwnd
+        if !hwnd || !Win32.IsWindow(hwnd)
+            return
+        sel := Buffer(8, 0)
+        CommandBar.SM(hwnd, 0x0434, 0, sel.Ptr)
+        start := NumGet(sel, 0, "int"), end := NumGet(sel, 4, "int")
+        if start = end {
+            if !start
+                return
+            text := this.GetRangeText(0, start)
+            i := StrLen(text)
+            while i > 0 && CommandBar.CharKind(text, i) = "space"
+                i--
+            start := i ? CommandBar.PrevUnitStart(text, i) : 0
+        }
+        this.SelectRange(start, end)
+        buf := Buffer(2, 0)
+        this.updating := true
+        CommandBar.SM(hwnd, 0x00C2, 1, buf.Ptr)
+        this.updating := false
+        this.OnChange()
     }
 
     Command(hwnd, msg, wParam, lParam) {
@@ -470,6 +544,14 @@ class CommandBar {
         this.HideSuggest()
         for m in [0x000F, 0x0133, 0x0138]
             OnMessage(m, m = 0x000F ? this.onPaint : this.onColor, 0)
+        if this.editOldProc {
+            DllCall("SetWindowLongPtrW", "ptr", this.editHwnd, "int", -4, "ptr", this.editOldProc, "ptr")
+            this.editOldProc := 0
+        }
+        if this.editCb {
+            CallbackFree(this.editCb)
+            this.editCb := 0
+        }
         if this.oldProc {
             DllCall("SetWindowLongPtrW", "ptr", this.hwnd, "int", -4, "ptr", this.oldProc, "ptr")
             this.oldProc := 0
