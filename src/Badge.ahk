@@ -2,13 +2,27 @@
 #Requires AutoHotkey v2.0
 
 class Badge {
-    __New(num, owner, s) {
-        w := Round(Config.BadgeSize * s)
-        this.w := w, this.h := w, this.x := 0, this.y := 0
+    __New(text, owner, s) {
+        this.s := s, this.text := "", this.x := 0, this.y := 0, this.w := 0, this.h := Round(Config.BadgeSize * s)
         this.gui := Gui("+AlwaysOnTop -Caption -Resize +ToolWindow -DPIScale +E0x20 +Owner" owner, Config.Name "Badge")
         this.gui.BackColor := Config.BadgeColor
         this.gui.SetFont("s" Round(9 * s) " Bold", "Microsoft YaHei UI")
-        this.gui.AddText("x0 y0 w" w " h" w " Center 0x200 cFFFFFF", num)
+        this.label := this.gui.AddText("x0 y0 w" this.w " h" this.h " Center 0x200 cFFFFFF", "")
+        this.SetText(text)
+    }
+
+    SetText(text) {
+        this.text := text
+        units := 0
+        Loop StrLen(text)
+            units += Ord(SubStr(text, A_Index, 1)) > 0x7F ? 12 : 7
+        this.w := Max(this.h, Round((units + 8) * this.s))
+        this.label.Move(0, 0, this.w, this.h)
+        this.label.Value := text
+        if this.Alive() {
+            this.gui.Move(this.x, this.y, this.w, this.h)
+            this.label.Redraw()
+        }
     }
 
     Alive() {

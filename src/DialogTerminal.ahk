@@ -10,7 +10,7 @@ class DialogTerminal {
         this.sawFloater := false, this.focusGrace := 0, this.previewId := 0
         this.watchFn := ObjBindMethod(this, "WatchFloaters")
         this.scroll := ScrollPanel(ObjBindMethod(this, "LayoutFloaters"))
-        this.menu := ToolMenu(ObjBindMethod(this, "OnMenuPick"), ObjBindMethod(this, "OnMenuChecked"), ObjBindMethod(this, "FocusFloater"), ObjBindMethod(this, "OnMenuStatus"))
+        this.menu := ToolMenu(ObjBindMethod(this, "OnMenuPick"), ObjBindMethod(this, "OnMenuChecked"), ObjBindMethod(this, "FocusFloater"), ObjBindMethod(this, "OnMenuStatus"), ObjBindMethod(this, "OnMenuRename"))
         this.tray := Tray(this)
         this.bar := 0
         HostEnv.Sanitize()
@@ -19,7 +19,7 @@ class DialogTerminal {
     Start(*) {
         ClaudeState.Init()
         this.bar := CommandBar(this.scale)
-        this.bar.Register("^\d+$", ObjBindMethod(this, "FocusCommand"))
+        this.bar.Register(".+", ObjBindMethod(this, "FocusCommand"))
         this.bar.OnTextChange(ObjBindMethod(this, "PreviewCommand"))
         Hotkey "^!a", ObjBindMethod(this, "OpenFloater")
         Hotkey "^!m", ObjBindMethod(this, "ResetLayout")
@@ -67,8 +67,8 @@ class DialogTerminal {
         try {
             WinSetAlwaysOnTop true, "ahk_id " la.hwnd
             tab := {bound: "", tool: "命令提示符", cmd: "", launched: false, pid: la.pid, runAt: 0, title: la.title, id: la.id}
-            item := {hwnd: la.hwnd, w: w, h: h, x: "", y: "", moved: false, preview: 0, tabs: [tab], active: 1, id: ++this.badgeSeq}
-            item.badge := Badge(item.id, la.hwnd, s)
+            item := {hwnd: la.hwnd, w: w, h: h, x: "", y: "", moved: false, preview: 0, tabs: [tab], active: 1, id: ++this.badgeSeq, name: ""}
+            item.badge := Badge(this.ItemLabel(item), la.hwnd, s)
             this.floaters.Push(item)
             this.LayoutFloaters()
             try WinShow "ahk_id " la.hwnd
@@ -106,26 +106,31 @@ class DialogTerminal {
         this.bar.Focus()
     }
 
+    ItemLabel(item) => item.name != "" ? item.name : String(item.id)
+
+    FindFloater(text) {
+        for it in this.floaters
+            if Win32.IsWindow(it.hwnd) && StrCompare(this.ItemLabel(it), text, false) = 0
+                return it
+        return 0
+    }
+
     PreviewCommand(text) {
         text := Trim(text)
-        id := RegExMatch(text, "^\d+$") ? Integer(text) : 0
+        item := text = "" ? 0 : this.FindFloater(text)
+        id := item ? item.id : 0
         if id = this.previewId
             return
         this.EndPreview()
-        if !id || !this.FloaterShown()
+        if !item || !this.FloaterShown()
             return
-        for item in this.floaters {
-            if item.id != id || !Win32.IsWindow(item.hwnd)
-                continue
-            item.preview := {x: item.x, y: item.y, w: item.w, h: item.h}
-            bar := this.bar.Rect(), s := this.scale, gap := Round(Config.GridGap * s)
-            work := Win32.MonitorAt(bar.x + bar.w // 2, bar.y + bar.h // 2)
-            geo := Layout.Compute(1, item.w, item.h, gap, work, bar, s, 0)
-            item.x := geo.x0, item.y := geo.y0
-            this.PlaceFloater(item)
-            this.previewId := id
-            return
-        }
+        item.preview := {x: item.x, y: item.y, w: item.w, h: item.h}
+        bar := this.bar.Rect(), s := this.scale, gap := Round(Config.GridGap * s)
+        work := Win32.MonitorAt(bar.x + bar.w // 2, bar.y + bar.h // 2)
+        geo := Layout.Compute(1, item.w, item.h, gap, work, bar, s, 0)
+        item.x := geo.x0, item.y := geo.y0
+        this.PlaceFloater(item)
+        this.previewId := id
     }
 
     EndPreview() {
@@ -141,22 +146,70 @@ class DialogTerminal {
     }
 
     FocusCommand(text, *) {
-        this.FocusByNumber(Integer(text))
+        this.FocusByName(text)
     }
 
-    FocusByNumber(n) {
-        item := 0
-        for it in this.floaters
-            if it.id = n && Win32.IsWindow(it.hwnd) {
-                item := it
-                break
-            }
+    FocusByName(name) {
+        item := this.FindFloater(name)
         if !item
             return
         if this.floatersHidden
             this.ShowFloaters()
         this.FocusFloater(item)
         this.RevealFloater(item)
+    }
+
+    OnMenuRename(item) {
+        if !item
+            return
+        SetTimer this.watchFn, 0
+        name := this.ItemLabel(item)
+        while true {
+            ib := InputBox("请输入新名称（仅支持字母和中文，不能包含数字）`n重名无效", "重命名浮窗", "w360 h150", name)
+            if ib.Result != "OK"
+                break
+            name := Trim(ib.Value)
+            if name = ""
+                break
+            err := this.ValidateName(item, name)
+            if err = "" {
+                this.ApplyRename(item, name)
+                break
+            }
+            MsgBox err, Config.Name, "Icon!"
+        }
+        if this.FloaterShown()
+            SetTimer this.watchFn, Config.WatchInterval
+        try this.FocusFloater(item)
+    }
+
+    ValidateName(item, name) {
+        Loop StrLen(name) {
+            code := Ord(SubStr(name, A_Index, 1))
+            if (code >= 0x30 && code <= 0x39) || (code >= 0xFF10 && code <= 0xFF19)
+                return "名称不能包含数字"
+            ok := (code >= 0x41 && code <= 0x5A) || (code >= 0x61 && code <= 0x7A)
+                || (code >= 0xFF21 && code <= 0xFF3A) || (code >= 0xFF41 && code <= 0xFF5A)
+                || (code >= 0x4E00 && code <= 0x9FFF)
+            if !ok
+                return "仅支持字母和中文"
+        }
+        for it in this.floaters {
+            if it = item || !Win32.IsWindow(it.hwnd)
+                continue
+            if StrCompare(this.ItemLabel(it), name, false) = 0
+                return "名称已存在"
+        }
+        return ""
+    }
+
+    ApplyRename(item, name) {
+        item.name := name
+        if item.badge
+            item.badge.SetText(name)
+        this.SyncBadge(item)
+        if this.previewId = item.id
+            this.bar.SetText(name)
     }
 
     IsBar(hwnd) {
@@ -495,7 +548,7 @@ class DialogTerminal {
         for item in this.floaters {
             try WinShow "ahk_id " item.hwnd
             if item.badge && !item.badge.Alive()
-                item.badge := Badge(item.id, item.hwnd, this.scale)
+                item.badge := Badge(this.ItemLabel(item), item.hwnd, this.scale)
             if item.badge
                 item.badge.Show()
         }

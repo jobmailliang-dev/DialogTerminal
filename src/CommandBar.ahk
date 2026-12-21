@@ -22,7 +22,7 @@ class CommandBar {
         this.edit := g.AddEdit("x" ex " y" ((this.h - eh) // 2) " w" ew " h" eh " -E0x200 -VScroll", "")
         g.SetFont("s" Round(8.5 * s), "Microsoft YaHei UI")
         this.hint := g.AddText("x" (this.w - Round(54 * s)) " y0 w" Round(46 * s) " h" this.h " 0x200 c" Config.BarMuted, "Ctrl+I")
-        this.placeholder := g.AddText("x" ex " y" ((this.h - eh) // 2) " w" ew " h" eh " 0x200 0x100 c" Config.BarMuted, "输入浮窗序号后回车")
+        this.placeholder := g.AddText("x" ex " y" ((this.h - eh) // 2) " w" ew " h" eh " 0x200 0x100 c" Config.BarMuted, "输入浮窗名称后回车")
         this.placeholder.OnEvent("Click", (*) => this.Focus())
         this.edit.OnEvent("Focus", ObjBindMethod(this, "OnFocus"))
         this.edit.OnEvent("LoseFocus", ObjBindMethod(this, "OnLoseFocus"))
@@ -130,13 +130,17 @@ class CommandBar {
             try this.gui.Hide()
     }
 
-    Clear() {
-        if !IsObject(this.edit) || this.edit.Value = ""
+    SetText(text) {
+        if !IsObject(this.edit) || this.edit.Value = text
             return
-        this.edit.Value := ""
+        this.edit.Value := text
         this.SyncPlaceholder()
         if this.changeFn
-            this.changeFn.Call("")
+            this.changeFn.Call(text)
+    }
+
+    Clear() {
+        this.SetText("")
     }
 
     Register(pattern, handler) {

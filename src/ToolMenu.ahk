@@ -2,8 +2,8 @@
 #Requires AutoHotkey v2.0
 
 class ToolMenu {
-    __New(onPick, onChecked, onRestoreFocus, onStatus := 0) {
-        this.onPick := onPick, this.onChecked := onChecked, this.onRestoreFocus := onRestoreFocus, this.onStatus := onStatus
+    __New(onPick, onChecked, onRestoreFocus, onStatus := 0, onRename := 0) {
+        this.onPick := onPick, this.onChecked := onChecked, this.onRestoreFocus := onRestoreFocus, this.onStatus := onStatus, this.onRename := onRename
         this.open := false, this.ready := false, this.gui := 0
         this.items := [], this.tools := [], this.target := 0, this.index := 1
     }
@@ -25,6 +25,9 @@ class ToolMenu {
             btn.OnEvent("Click", ObjBindMethod(this, "Pick", t))
             buttons.Push(btn), y += bh + gap
         }
+        ren := g.AddButton("x" pad " y" y " w" bw " h" bh, "重命名当前浮窗")
+        ren.OnEvent("Click", ObjBindMethod(this, "Rename"))
+        buttons.Push(ren), y += bh + gap
         g.OnEvent("Escape", ObjBindMethod(this, "Escape"))
         gw := bw + 2 * pad, gh := y - gap + pad
         x := item.x = "" ? 0 : item.x, y0 := item.y = "" ? 0 : item.y
@@ -47,6 +50,13 @@ class ToolMenu {
         this.Close(true)
         fn := this.onPick
         fn(tool, item)
+    }
+
+    Rename(*) {
+        item := this.target
+        this.Close(false)
+        if fn := this.onRename
+            fn(item)
     }
 
     Escape(*) {
