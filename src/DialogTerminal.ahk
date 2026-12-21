@@ -159,20 +159,13 @@ class DialogTerminal {
     }
 
     FocusBar(*) {
-        if !this.bar
+        if !this.bar || !this.FloaterShown()
             return
         if this.bar.IsForeground() {
-            if !this.floaters.Length
-                return this.OpenFloater()
-            if !this.FloaterShown()
-                this.ShowFloaters()
             if item := this.ActiveFloater()
-                return this.FocusFloater(item)
+                this.FocusFloater(item)
+            return
         }
-        if !this.floaters.Length
-            this.OpenFloater()
-        else if !this.FloaterShown()
-            this.ShowFloaters()
         this.bar.Focus()
     }
 
