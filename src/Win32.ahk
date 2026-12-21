@@ -57,6 +57,13 @@ class Win32 {
             , right: NumGet(mi, 28, "int"), bottom: NumGet(mi, 32, "int")}
     }
 
+    static WorkArea() {
+        r := Buffer(16, 0)
+        DllCall("SystemParametersInfoW", "uint", 0x30, "uint", 0, "ptr", r, "uint", 0)
+        return {left: NumGet(r, 0, "int"), top: NumGet(r, 4, "int")
+            , right: NumGet(r, 8, "int"), bottom: NumGet(r, 12, "int")}
+    }
+
     static ClassName(hwnd) {
         cls := Buffer(256), DllCall("GetClassNameW", "ptr", hwnd, "ptr", cls, "int", 128)
         return StrGet(cls)

@@ -16,4 +16,8 @@ class Config {
     static ScrollbarGap := 6
     static BadgeSize := 20
     static BadgeColor := "1F6FEB"
+    static BarWidth := 380
+    static BarHeight := 34
+    static BarGap := 8
+    static BarColor := "F3F3F3"
 }

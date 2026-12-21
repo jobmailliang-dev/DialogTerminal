@@ -12,13 +12,17 @@ class DialogTerminal {
         this.scroll := ScrollPanel(ObjBindMethod(this, "LayoutFloaters"))
         this.menu := ToolMenu(ObjBindMethod(this, "OnMenuPick"), ObjBindMethod(this, "OnMenuChecked"), ObjBindMethod(this, "FocusFloater"), ObjBindMethod(this, "OnMenuStatus"))
         this.tray := Tray(this)
+        this.bar := 0
         HostEnv.Sanitize()
     }
 
     Start(*) {
         ClaudeState.Init()
+        this.bar := CommandBar(this.scale)
+        this.bar.Register("^\d+$", ObjBindMethod(this, "FocusCommand"))
         Hotkey "^!a", ObjBindMethod(this, "OpenFloater")
         Hotkey "^!m", ObjBindMethod(this, "ToggleFollow")
+        Hotkey "^i", ObjBindMethod(this, "FocusBar")
         this.exitFn := ObjBindMethod(this, "Shutdown")
         OnExit this.exitFn
         this.tray.Build()
@@ -30,7 +34,7 @@ class DialogTerminal {
             return
         }
         fg := Win32.Fg()
-        if fg && !this.IsFloater(fg) && !Win32.Iconic(fg) && !Win32.IsDesktop(fg)
+        if fg && !this.IsFloater(fg) && !this.IsBar(fg) && !Win32.Iconic(fg) && !Win32.IsDesktop(fg)
             this.floaterReturn := fg
         Win32.MinimizeUnderDesktop()
         pt := Win32.CursorPos()
@@ -80,8 +84,37 @@ class DialogTerminal {
         try WinActivate "ahk_id " la.hwnd
         if Win32.Fg() = la.hwnd
             this.sawFloater := true
+        this.bar.Raise()
         SetTimer this.watchFn, this.TimerInterval()
         return item
+    }
+
+    FocusBar(*) {
+        if this.bar
+            this.bar.Focus()
+    }
+
+    FocusCommand(text, *) {
+        this.FocusByNumber(Integer(text))
+    }
+
+    FocusByNumber(n) {
+        item := 0
+        for it in this.floaters
+            if it.id = n && Win32.IsWindow(it.hwnd) {
+                item := it
+                break
+            }
+        if !item
+            return
+        if this.floatersHidden
+            this.ShowFloaters()
+        this.FocusFloater(item)
+        this.RevealFloater(item)
+    }
+
+    IsBar(hwnd) {
+        return this.bar && this.bar.IsForeground(hwnd)
     }
 
     TimerInterval() => this.followMouse ? Config.FollowInterval : Config.WatchInterval
@@ -157,9 +190,14 @@ class DialogTerminal {
                 return
             this.menu.Close(false)
         }
+        if this.IsBar(fg) {
+            this.bar.Raise()
+            return
+        }
         for item in this.floaters {
             if item.hwnd = fg {
                 this.lastFloater := item, this.sawFloater := true
+                this.bar.Raise()
                 if this.followMouse && this.scroll.max <= 0
                     this.LayoutFloaters()
                 return
@@ -360,6 +398,7 @@ class DialogTerminal {
         }
         if Win32.Fg() = hwnd
             this.lastFloater := item
+        this.bar.Raise()
     }
 
     HideFloaters(restoreFocus := true) {
@@ -405,6 +444,7 @@ class DialogTerminal {
         try WinActivate "ahk_id " item.hwnd
         if Win32.Fg() = item.hwnd
             this.sawFloater := true
+        this.bar.Raise()
         SetTimer this.watchFn, this.TimerInterval()
     }
 
@@ -459,5 +499,7 @@ class DialogTerminal {
     Shutdown(*) {
         this.CloseFloaters()
         this.scroll.Destroy()
+        if this.bar
+            this.bar.Destroy()
     }
 }
