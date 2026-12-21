@@ -217,6 +217,12 @@ class DialogTerminal {
         return found
     }
 
+    FindSoleTokenFloater(text) {
+        if RegExMatch(Trim(text, " `t`r`n"), "^@([^\s@]+)$", &m)
+            return this.FindFloater(m[1])
+        return 0
+    }
+
     OnSuggestChange(idx) {
         if idx && idx <= this.suggestItems.Length
             this.PreviewFloater(this.suggestItems[idx])
@@ -268,9 +274,12 @@ class DialogTerminal {
         text := this.bar.GetText()
         if Trim(text, " `t`r`n") = ""
             return
-        item := this.FindTokenFloater(text)
-        if !item
-            return this.bar.Submit()
+        item := this.FindSoleTokenFloater(text)
+        if !item {
+            if !this.FindTokenFloater(text)
+                return this.bar.Submit()
+            return
+        }
         if this.floatersHidden
             this.ShowFloaters()
         this.PreviewFloater(item)
