@@ -22,8 +22,9 @@ class CommandBar {
     Show() {
         if !this.hwnd || !Win32.IsWindow(this.hwnd)
             return
+        this.x := "", this.y := ""
         this.Place()
-        this.gui.Show("NoActivate")
+        this.gui.Show("NoActivate x" this.x " y" this.y " w" this.w " h" this.h)
     }
 
     Hide() {
