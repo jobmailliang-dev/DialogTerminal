@@ -145,13 +145,14 @@ class DialogTerminal {
                 item.badge.Show()
         } finally DetectHiddenWindows oldDHW
         if keepBar {
+            this.barReturn := true
             this.bar.Raise()
             if !this.bar.IsForeground()
                 this.bar.Refocus()
         } else {
             try WinActivate "ahk_id " la.hwnd
             if Win32.Fg() = la.hwnd
-                this.sawFloater := true
+                this.sawFloater := true, this.barReturn := false
             this.bar.Show()
         }
         SetTimer this.watchFn, Config.WatchInterval
@@ -167,6 +168,8 @@ class DialogTerminal {
             return
         }
         this.bar.Focus()
+        if this.bar.IsForeground()
+            this.barReturn := true
     }
 
     ItemLabel(item) => item.name != "" ? item.name : String(item.id)
@@ -504,13 +507,13 @@ class DialogTerminal {
             this.menu.Close(false)
         }
         if this.IsBar(fg) {
-            this.sawFloater := true
+            this.sawFloater := true, this.barReturn := true
             this.bar.Raise()
             return
         }
         for item in this.floaters {
             if item.hwnd = fg {
-                this.lastFloater := item, this.sawFloater := true
+                this.lastFloater := item, this.sawFloater := true, this.barReturn := false
                 this.bar.Raise()
                 this.SyncPositions()
                 for it in this.floaters
@@ -736,8 +739,10 @@ class DialogTerminal {
             try DllCall("SwitchToThisWindow", "ptr", hwnd, "int", 1)
             WinWaitActive "ahk_id " hwnd, , 0.15
         }
-        if Win32.Fg() = hwnd
+        if Win32.Fg() = hwnd {
             this.lastFloater := item
+            this.barReturn := false
+        }
         this.bar.Raise()
     }
 
@@ -753,7 +758,10 @@ class DialogTerminal {
         for item in this.floaters
             if item.hwnd = fg
                 this.lastFloater := item
-        this.barReturn := this.IsBar(fg)
+        if this.IsBar(fg)
+            this.barReturn := true
+        else if this.IsFloater(fg)
+            this.barReturn := false
         this.floatersHidden := true, this.sawFloater := false
         this.scroll.Hide()
         this.bar.Hide()
@@ -791,13 +799,13 @@ class DialogTerminal {
             this.bar.Focus()
             okBar := this.bar.IsForeground()
             if okBar
-                this.sawFloater := true
+                this.sawFloater := true, this.barReturn := true
         }
         if !okBar {
             item := this.lastFloater ? this.lastFloater : this.floaters[1]
             try WinActivate "ahk_id " item.hwnd
             if Win32.Fg() = item.hwnd
-                this.sawFloater := true
+                this.sawFloater := true, this.barReturn := false
         }
         this.bar.Raise()
         SetTimer this.watchFn, Config.WatchInterval
