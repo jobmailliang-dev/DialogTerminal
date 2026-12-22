@@ -26,7 +26,7 @@ class Tray {
     }
 
     OnSettingsSaved(*) {
-        this.app.ReloadHotkeys()
+        this.app.ApplySettings()
         this.Build()
     }
 

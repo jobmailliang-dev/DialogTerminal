@@ -20,6 +20,57 @@ class Win32 {
         return hwnd && DllCall("IsWindowVisible", "ptr", hwnd)
     }
 
+    static OnCurrentDesktop(hwnd) {
+        try {
+            static manager := ComObject("{AA509086-5CA9-4C25-8F95-589D3C07B48A}", "{A5CD92FF-29BE-454C-8D04-D82879FB3F1B}")
+            current := 0
+            ComCall(3, manager, "ptr", hwnd, "int*", &current)
+            return !!current
+        }
+        return true
+    }
+
+    static DesktopService() {
+        static service := 0
+        if service
+            return service
+        shell := ComObject("{C2F03A33-21F5-47FA-B4BB-156362A2F239}", "{6D5140C1-7436-11CE-8034-00AA006009FA}")
+        views := ComObjQuery(shell, "{1841C6D7-4F9D-42C0-AF41-8747538F10E5}", "{1841C6D7-4F9D-42C0-AF41-8747538F10E5}")
+        for entry in [["{53F5CA0B-158F-4124-900C-057158060B27}", false]
+            , ["{F31574D6-B682-4CDC-BD56-1827860ABEC6}", false]
+            , ["{B2F925B9-5A0F-4D2E-9F4D-2B1507593C10}", true]] {
+            try {
+                manager := ComObjQuery(shell, "{C5E0CDCA-7B6E-41B2-9FC4-D93975CC467B}", entry[1])
+                service := {manager: manager, views: views, perMonitor: entry[2]}
+                return service
+            }
+        }
+        throw Error("当前 Windows 版本不支持移动虚拟桌面窗口")
+    }
+
+    static CurrentDesktop() {
+        service := this.DesktopService(), desktop := 0
+        if service.perMonitor
+            ComCall(6, service.manager, "ptr", 0, "ptr*", &desktop)
+        else
+            ComCall(6, service.manager, "ptr*", &desktop)
+        return ComValue(13, desktop, 1)
+    }
+
+    static DesktopId(desktop) {
+        id := Buffer(16), text := Buffer(78)
+        ComCall(4, desktop, "ptr", id)
+        DllCall("ole32\StringFromGUID2", "ptr", id, "ptr", text, "int", 39)
+        return StrGet(text)
+    }
+
+    static MoveToDesktop(hwnd, desktop) {
+        service := this.DesktopService(), view := 0
+        ComCall(6, service.views, "ptr", hwnd, "ptr*", &view)
+        try ComCall(4, service.manager, "ptr", view, "ptr", desktop.Ptr)
+        finally ObjRelease(view)
+    }
+
     static Iconic(hwnd) {
         return hwnd && DllCall("IsIconic", "ptr", hwnd)
     }

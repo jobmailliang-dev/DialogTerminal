@@ -19,10 +19,11 @@
 #Include src\ToolMenu.ahk
 #Include src\Tray.ahk
 #Include src\DialogTerminal.ahk
+#Include src\DesktopManager.ahk
 
 SetWorkingDir A_ScriptDir
 Persistent
-global App := DialogTerminal()
+global App := DesktopManager()
 App.Start()
 
 #HotIf App.MenuActive()

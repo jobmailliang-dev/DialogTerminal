@@ -19,8 +19,8 @@ class SettingsDialog {
     Build() {
         g := Gui("-MaximizeBox -MinimizeBox", Config.Name " 设置")
         g.SetFont("s10", "Microsoft YaHei UI")
-        nav := g.AddListBox("x12 y12 w130 h422 Choose1", ["终端命令", "快捷键"])
-        p1 := [], p2 := []
+        nav := g.AddListBox("x12 y12 w130 h422 Choose1", ["终端命令", "快捷键", "Dock运行方式"])
+        p1 := [], p2 := [], p3 := []
         g.SetFont("s9", "Microsoft YaHei UI")
         p1.Push(g.AddText("x160 y14 w490", "为 Ctrl+P 中的终端工具追加启动命令/参数（留空使用默认命令）："))
         toolEdits := Map(), y := 48
@@ -44,8 +44,12 @@ class SettingsDialog {
             y += 28
         }
         p2.Push(g.AddText("x160 y" (y + 8) " w490", "格式支持 Ctrl、Alt、Shift、Win 组合，不同功能不可使用相同快捷键"))
-        for c in p2
-            c.Visible := false
+        p3.Push(g.AddText("x160 y18 w490", "Dock运行方式："))
+        barDesktop := g.AddDropDownList("x160 y50 w220 Choose" (Settings.BarAllDesktops() ? 2 : 1), ["集成模式", "分离模式"])
+        p3.Push(barDesktop, g.AddText("x160 y92 w490 h90", "集成模式（默认）：终端与总控作为一个整体，按快捷键时整组跟随到当前桌面。`n分离模式：各桌面独立管理终端，总控只操作当前桌面的终端。`n保存后立即生效，已有终端保留。"))
+        for page in [p2, p3]
+            for c in page
+                c.Visible := false
         save := g.AddButton("x466 y440 w90 h30 Default", "保存")
         cancel := g.AddButton("x564 y440 w90 h30", "取消")
         save.OnEvent("Click", ObjBindMethod(this, "Save"))
@@ -53,7 +57,7 @@ class SettingsDialog {
         nav.OnEvent("Change", ObjBindMethod(this, "OnNavChange"))
         g.OnEvent("Escape", ObjBindMethod(this, "Close"))
         g.OnEvent("Close", ObjBindMethod(this, "OnClose"))
-        this.gui := g, this.nav := nav, this.pages := [p1, p2], this.toolEdits := toolEdits, this.hkEdits := hkEdits, this.hkDefaults := hkDefaults
+        this.gui := g, this.nav := nav, this.pages := [p1, p2, p3], this.toolEdits := toolEdits, this.hkEdits := hkEdits, this.hkDefaults := hkDefaults, this.barDesktop := barDesktop
         g.Show("Center w668 h480")
     }
 
@@ -102,7 +106,7 @@ class SettingsDialog {
                 return this.Reject("快捷键「" h.name "」与「" used[key] "」冲突：" Settings.HotkeyDisplay(key), h.id)
             used[key] := h.name, keys[h.id] := key
         }
-        try Settings.Save(vals, keys)
+        try Settings.Save(vals, keys, this.barDesktop.Value = 2)
         catch as e {
             MsgBox "保存设置失败：" e.Message, Config.Name, "Icon!"
             return
@@ -113,7 +117,7 @@ class SettingsDialog {
     }
 
     OnClose(*) {
-        this.gui := 0, this.nav := 0, this.pages := "", this.toolEdits := "", this.hkEdits := "", this.hkDefaults := ""
+        this.gui := 0, this.nav := 0, this.pages := "", this.toolEdits := "", this.hkEdits := "", this.hkDefaults := "", this.barDesktop := ""
     }
 
     Close(*) {

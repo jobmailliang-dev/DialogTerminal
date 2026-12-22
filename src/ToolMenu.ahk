@@ -10,7 +10,7 @@ class ToolMenu {
 
     Show(item, tools, s) {
         pad := Round(4 * s), bw := Round(360 * s), bh := Round(30 * s), gap := Round(2 * s)
-        g := Gui("+AlwaysOnTop -Caption +ToolWindow +Border -DPIScale", Config.Name "Menu")
+        g := Gui("+AlwaysOnTop -Caption +ToolWindow +Border -DPIScale +Owner" item.hwnd, Config.Name "Menu")
         g.SetFont("s" Round(10 * s), "Microsoft YaHei UI")
         buttons := [], y := pad
         checked := this.onChecked, onStatus := this.onStatus

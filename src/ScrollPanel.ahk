@@ -4,19 +4,21 @@
 class ScrollPanel {
     __New(onChange) {
         this.onChange := onChange
+        this.scrollFn := ObjBindMethod(this, "OnScroll")
         this.gui := 0, this.bar := 0, this.visible := false
         this.rect := [0, 0, 0, 0], this.top := 0, this.bottom := 0
         this.pos := 0, this.max := 0, this.step := 0
     }
 
-    Show(x, workRight, top, viewH, s, max, pos, step) {
+    Show(x, workRight, top, viewH, s, max, pos, step, owner) {
         sbW := Round(Config.ScrollbarWidth * s)
-        if !this.gui {
-            this.gui := Gui("+AlwaysOnTop -Caption +ToolWindow -DPIScale +E0x08000000", Config.Name "Scroll")
+        if !Win32.IsWindow(this.bar) {
+            this.Destroy()
+            this.gui := Gui("+AlwaysOnTop -Caption +ToolWindow -DPIScale +E0x08000000 +Owner" owner, Config.Name "Scroll")
             this.gui.BackColor := "202020"
             this.bar := DllCall("CreateWindowEx", "uint", 0, "str", "SCROLLBAR", "ptr", 0, "uint", 0x50000001
                 , "int", 0, "int", 0, "int", sbW, "int", viewH, "ptr", this.gui.Hwnd, "ptr", 0, "ptr", 0, "ptr", 0, "ptr")
-            OnMessage 0x115, ObjBindMethod(this, "OnScroll")
+            OnMessage 0x115, this.scrollFn
         }
         this.max := max, this.pos := pos, this.step := step
         x := Min(workRight - sbW - 2, x)
@@ -33,7 +35,7 @@ class ScrollPanel {
     }
 
     Hide() {
-        if this.visible && this.gui
+        if this.visible && Win32.IsWindow(this.bar)
             this.gui.Hide()
         this.visible := false
     }
@@ -51,7 +53,7 @@ class ScrollPanel {
     }
 
     Hover() {
-        if !this.visible || !this.rect[3]
+        if !this.visible || !Win32.IsWindow(this.bar)
             return false
         p := Win32.CursorPos(), r := this.rect
         return p.x >= r[1] && p.x < r[1] + r[3] && p.y >= r[2] && p.y < r[2] + r[4]
@@ -71,7 +73,9 @@ class ScrollPanel {
     }
 
     Destroy() {
+        OnMessage 0x115, this.scrollFn, 0
         if this.gui
             try this.gui.Destroy()
+        this.gui := 0, this.bar := 0, this.visible := false
     }
 }

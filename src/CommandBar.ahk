@@ -363,7 +363,7 @@ class CommandBar {
     EnsureSuggest() {
         if IsObject(this.suggestGui)
             return
-        g := Gui("+AlwaysOnTop -Caption +ToolWindow +Border -DPIScale +E0x08000000", Config.Name "Suggest")
+        g := Gui("+AlwaysOnTop -Caption +ToolWindow +Border -DPIScale +E0x08000000 +Owner" this.hwnd, Config.Name "Suggest")
         g.BackColor := Config.BarColor
         g.MarginX := 0, g.MarginY := 0
         g.SetFont("s" Round(10 * this.scale), "Microsoft YaHei UI")
@@ -459,6 +459,11 @@ class CommandBar {
         if this.suggestOpen
             this.Invalidate()
         this.suggestOpen := false, this.suggestLabels := [], this.suggestIdx := 0
+    }
+
+    SetDesktopOwner(hwnd := 0) {
+        if DllCall("GetWindow", "ptr", this.hwnd, "uint", 4, "ptr") != hwnd
+            this.gui.Opt(hwnd ? "+Owner" hwnd : "-Owner")
     }
 
     Show() {

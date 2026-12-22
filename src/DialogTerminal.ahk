@@ -5,74 +5,22 @@ class DialogTerminal {
     __New() {
         Win32.EnableDpiAwareness()
         this.scale := A_ScreenDPI / 96
+        this.desktop := Win32.CurrentDesktop(), this.desktopId := Win32.DesktopId(this.desktop)
         this.floaters := [], this.floatersHidden := false, this.badgeSeq := 0
         this.lastFloater := 0, this.floaterReturn := 0, this.barReturn := false
         this.sawFloater := false, this.focusGrace := 0, this.previewId := 0, this.suggestItems := [], this.layoutArm := 0
-        this.hkBound := Map(), this.hkActions := Map()
-        this.hkCondFloater := ObjBindMethod(this, "FloaterShown")
-        this.hkCondActive := ObjBindMethod(this, "FloaterActive")
-        for h in Config.Hotkeys
-            this.hkActions[h.id] := ObjBindMethod(this, "HotkeyAction", h.id)
         this.watchFn := ObjBindMethod(this, "WatchFloaters")
         this.scroll := ScrollPanel(ObjBindMethod(this, "LayoutFloaters"))
         this.menu := ToolMenu(ObjBindMethod(this, "OnMenuPick"), ObjBindMethod(this, "OnMenuChecked"), ObjBindMethod(this, "FocusFloater"), ObjBindMethod(this, "OnMenuStatus"), ObjBindMethod(this, "OnMenuRename"))
-        this.tray := Tray(this)
         this.bar := 0
-        HostEnv.Sanitize()
     }
 
     Start(*) {
-        ClaudeState.Init()
         this.bar := CommandBar(this.scale)
         this.bar.OnTextChange(ObjBindMethod(this, "OnBarChange"))
         this.bar.OnSuggestChange(ObjBindMethod(this, "OnSuggestChange"))
         this.bar.OnSuggestPick(ObjBindMethod(this, "OnSuggestPick"))
         this.bar.OnResize(ObjBindMethod(this, "OnBarResize"))
-        this.ReloadHotkeys()
-        this.exitFn := ObjBindMethod(this, "Shutdown")
-        OnExit this.exitFn
-        this.tray.Build()
-    }
-
-    ReloadHotkeys(*) {
-        keys := Settings.GetKeys()
-        for h in Config.Hotkeys {
-            old := this.hkBound.Has(h.id) ? this.hkBound[h.id] : ""
-            if old = ""
-                continue
-            this.ApplyHotkeyScope(h.scope)
-            try Hotkey old, , "Off"
-        }
-        HotIf()
-        this.hkBound := Map()
-        for h in Config.Hotkeys {
-            key := keys.Has(h.id) ? keys[h.id] : h.key
-            if key = ""
-                continue
-            try {
-                this.ApplyHotkeyScope(h.scope)
-                Hotkey key, this.hkActions[h.id], "On"
-                this.hkBound[h.id] := key
-            } catch {
-                if key != h.key {
-                    try {
-                        this.ApplyHotkeyScope(h.scope)
-                        Hotkey h.key, this.hkActions[h.id], "On"
-                        this.hkBound[h.id] := h.key
-                    }
-                }
-            }
-        }
-        HotIf()
-    }
-
-    ApplyHotkeyScope(scope) {
-        if scope = "floater"
-            HotIf(this.hkCondFloater)
-        else if scope = "active"
-            HotIf(this.hkCondActive)
-        else
-            HotIf()
     }
 
     HotkeyAction(id, *) {
@@ -94,9 +42,13 @@ class DialogTerminal {
     }
 
     OpenFloater(*) {
+        this.PruneFloaters()
         if this.FloaterShown() {
-            this.HideFloaters()
-            return
+            if Win32.OnCurrentDesktop(this.ActiveFloater().hwnd) {
+                this.HideFloaters()
+                return
+            }
+            this.HideFloaters(false)
         }
         fg := Win32.Fg()
         if fg && !this.IsFloater(fg) && !this.IsBar(fg) && !Win32.Iconic(fg) && !Win32.IsDesktop(fg)
@@ -117,6 +69,7 @@ class DialogTerminal {
     NewFloater() {
         if this.floatersHidden
             return
+        this.desktop := Win32.CurrentDesktop(), this.desktopId := Win32.DesktopId(this.desktop)
         keepBar := this.bar && this.bar.IsForeground()
         SetTimer this.watchFn, 0
         this.focusGrace := A_TickCount + Config.FocusGraceMs
@@ -135,6 +88,7 @@ class DialogTerminal {
             item := {hwnd: la.hwnd, w: w, h: h, x: "", y: "", moved: false, preview: 0, tabs: [tab], active: 1, id: ++this.badgeSeq, name: ""}
             item.badge := Badge(this.ItemLabel(item), la.hwnd, s)
             this.floaters.Push(item)
+            this.SyncBarDesktop()
             if !this.TryInsertFloater(item)
                 this.LayoutFloaters()
             try WinShow "ahk_id " la.hwnd
@@ -211,8 +165,29 @@ class DialogTerminal {
             this.PreviewFloater(items[idx])
             return
         }
+        item := this.FindTokenFloater(raw)
+        if item {
+            norm := this.BuildTokenText(raw, this.ItemLabel(item))
+            if norm != raw
+                return this.bar.SetText(norm)
+        }
         this.bar.HideSuggest(), this.suggestItems := []
-        this.PreviewFloater(this.FindTokenFloater(raw))
+        this.PreviewFloater(item)
+    }
+
+    BuildTokenText(raw, label, cutLast := false) {
+        if cutLast {
+            pos := InStr(raw, "@", , -1)
+            if pos
+                raw := SubStr(raw, 1, pos - 1)
+        }
+        out := "", pos := 1
+        while pos <= StrLen(raw) && (p := RegExMatch(raw, "@([^\s@]+)", &m, pos)) {
+            out .= this.FindFloater(m[1]) ? SubStr(raw, pos, p - pos) : SubStr(raw, pos, p + m.Len - pos)
+            pos := p + m.Len
+        }
+        rest := LTrim(out SubStr(raw, pos), " `t")
+        return "@" label " " rest
     }
 
     FindTokenFloater(text) {
@@ -257,10 +232,8 @@ class DialogTerminal {
             return
         item := this.suggestItems[idx]
         raw := this.bar.GetText()
-        pos := InStr(raw, "@", , -1)
-        raw := pos ? SubStr(raw, 1, pos - 1) : ""
         this.bar.HideSuggest(), this.suggestItems := []
-        this.bar.SetText(raw "@" this.ItemLabel(item) " ")
+        this.bar.SetText(this.BuildTokenText(raw, this.ItemLabel(item), true))
         if this.floatersHidden
             this.ShowFloaters()
         this.PreviewFloater(item)
@@ -523,9 +496,30 @@ class DialogTerminal {
         return this.menu.Active()
     }
 
+    SyncBarDesktop(*) {
+        if !Win32.IsWindow(this.bar.hwnd) {
+            this.bar.Destroy()
+            this.Start()
+        }
+        owner := 0
+        for item in this.floaters {
+            if Win32.IsWindow(item.hwnd) {
+                owner := item.hwnd
+                break
+            }
+        }
+        this.bar.SetDesktopOwner(owner)
+        return owner
+    }
+
     WatchFloaters(*) {
         if this.floatersHidden || !this.floaters.Length
             return
+        owner := this.SyncBarDesktop()
+        if owner && this.desktopId != Win32.DesktopId(Win32.CurrentDesktop()) {
+            this.HideFloaters(false)
+            return
+        }
         fg := Win32.Fg()
         if this.menu.open {
             if !this.menu.ready || this.menu.IsForeground()
@@ -594,7 +588,7 @@ class DialogTerminal {
         res := Layout.Pack(items, gap, work, bar, s, this.scroll.pos)
         if res.scrollMax > 0 {
             this.scroll.Show(res.x0 + res.contentW + Round(Config.ScrollbarGap * s), work.right, work.top
-                , work.bottom - work.top, s, res.scrollMax, res.scroll, res.scrollStep)
+                , work.bottom - work.top, s, res.scrollMax, res.scroll, res.scrollStep, this.bar.hwnd)
         } else {
             this.scroll.Reset()
             this.scroll.Hide()
@@ -693,6 +687,7 @@ class DialogTerminal {
             }
         }
         this.floaters := keep
+        this.SyncBarDesktop()
         if !this.floaters.Length {
             this.badgeSeq := 0
             SetTimer this.watchFn, 0
@@ -895,9 +890,31 @@ class DialogTerminal {
         this.PruneFloaters()
         if !this.floaters.Length
             return
+        SetTimer this.watchFn, 0
+        target := this.ActiveFloater()
+        desktop := Win32.CurrentDesktop(), id := Win32.DesktopId(desktop)
+        if id != this.desktopId {
+            moved := []
+            try {
+                for item in this.floaters {
+                    DllCall("ShowWindow", "ptr", item.hwnd, "int", 4)
+                    Win32.MoveToDesktop(item.hwnd, desktop)
+                    moved.Push(item)
+                }
+            } catch as err {
+                for item in moved
+                    try Win32.MoveToDesktop(item.hwnd, this.desktop)
+                for item in this.floaters
+                    try WinHide "ahk_id " item.hwnd
+                MsgBox "移动终端到当前桌面失败：" err.Message, Config.Name, "Icon!"
+                return
+            }
+            this.desktop := desktop, this.desktopId := id
+        }
         toBar := this.barReturn
         this.barReturn := false
         this.floatersHidden := false, this.sawFloater := false, this.focusGrace := A_TickCount + Config.FocusGraceMs
+        this.SyncBarDesktop()
         this.bar.Show()
         for item in this.floaters {
             try DllCall("ShowWindow", "ptr", item.hwnd, "int", 4)
@@ -915,9 +932,8 @@ class DialogTerminal {
                 this.sawFloater := true, this.barReturn := true
         }
         if !okBar {
-            item := this.lastFloater ? this.lastFloater : this.floaters[1]
-            try WinActivate "ahk_id " item.hwnd
-            if Win32.Fg() = item.hwnd
+            try WinActivate "ahk_id " target.hwnd
+            if Win32.Fg() = target.hwnd
                 this.sawFloater := true, this.barReturn := false
         }
         this.bar.Raise()
@@ -941,6 +957,7 @@ class DialogTerminal {
         if !idx
             return
         it := this.floaters.RemoveAt(idx)
+        this.SyncBarDesktop()
         if it.preview
             this.previewId := 0
         if it.badge
@@ -972,6 +989,7 @@ class DialogTerminal {
         this.scroll.Reset(), this.scroll.Hide()
         this.bar.Clear()
         this.bar.Hide()
+        this.SyncBarDesktop()
         for item in list {
             if item.badge
                 item.badge.Destroy()
