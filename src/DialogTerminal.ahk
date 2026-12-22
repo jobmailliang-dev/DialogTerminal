@@ -163,7 +163,10 @@ class DialogTerminal {
         if !this.bar || !this.FloaterShown()
             return
         if this.bar.IsForeground() {
-            if item := this.ActiveFloater()
+            item := this.DefaultFloater()
+            if !item
+                item := this.ActiveFloater()
+            if item
                 this.FocusFloater(item)
             return
         }
@@ -361,11 +364,32 @@ class DialogTerminal {
     }
 
     PlacePreviewDefault(item) {
+        p := this.DefaultPos(item.w, item.h)
+        item.x := p.x, item.y := p.y
+        this.PlaceFloater(item)
+    }
+
+    DefaultPos(w, h) {
         bar := this.bar.Rect(), s := this.scale, gap := Round(Config.GridGap * s)
         work := Win32.MonitorAt(bar.x + bar.w // 2, bar.y + bar.h // 2)
-        geo := Layout.Compute(1, item.w, item.h, gap, work, bar, s, 0)
-        item.x := geo.x0, item.y := geo.y0
-        this.PlaceFloater(item)
+        geo := Layout.Compute(1, w, h, gap, work, bar, s, 0)
+        return {x: geo.x0, y: geo.y0}
+    }
+
+    DefaultFloater() {
+        for item in this.floaters {
+            if !Win32.IsWindow(item.hwnd)
+                continue
+            try WinGetPos &x, &y, &w, &h, "ahk_id " item.hwnd
+            catch
+                continue
+            if !w || !h
+                continue
+            p := this.DefaultPos(w, h)
+            if Abs(x - p.x) <= 2 && Abs(y - p.y) <= 2
+                return item
+        }
+        return 0
     }
 
     EndPreview() {
