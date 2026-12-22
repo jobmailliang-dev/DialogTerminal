@@ -70,21 +70,39 @@ class Terminals {
         cur := Win32.ActiveTitle(item.hwnd)
         if cur = ""
             return this.ActivateIndex(item, idx)
-        if cur != tab.title {
-            ok := false
-            Loop 30 {
-                Send "^{Tab}"
-                Sleep 80
-                if Win32.ActiveTitle(item.hwnd) = tab.title {
-                    ok := true
-                    break
-                }
-            }
-            if !ok
-                return false
-        }
+        if cur != tab.title && !this.CycleToTab(item, tab.title, cur)
+            return false
         item.active := idx
         return true
+    }
+
+    static CycleToTab(item, title, cur) {
+        seen := Map(cur, true)
+        Loop 16 {
+            Send "^{Tab}"
+            next := this.WaitTitle(item.hwnd, cur, title)
+            if next = title
+                return true
+            if next = "" || seen.Has(next)
+                return false
+            seen[next] := true, cur := next
+        }
+        return false
+    }
+
+    static WaitTitle(hwnd, prev, target) {
+        end := A_TickCount + 400, cur := prev
+        while A_TickCount < end {
+            Sleep 25
+            cur := Win32.ActiveTitle(hwnd)
+            if cur = target
+                return cur
+            if cur != "" && cur != prev {
+                Sleep 40
+                return Win32.ActiveTitle(hwnd)
+            }
+        }
+        return cur
     }
 
     static ActivateIndex(item, idx) {
