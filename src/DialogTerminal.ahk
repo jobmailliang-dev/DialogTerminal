@@ -82,6 +82,7 @@ class DialogTerminal {
             case "FocusBar": this.FocusBar()
             case "AddFloater": this.AddFloater()
             case "CloseFloater": this.CloseFloater()
+            case "CloseAll": this.CloseFloaters()
             case "PickFloater": this.PickFloater()
             case "MoveUp": this.MoveFloater("up")
             case "MoveDown": this.MoveFloater("down")

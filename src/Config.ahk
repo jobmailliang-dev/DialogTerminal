@@ -32,6 +32,7 @@ class Config {
         {id: "FocusBar", name: "总控台与浮窗切换焦点", key: "^q", scope: "floater"},
         {id: "AddFloater", name: "新增测试浮窗", key: "^n", scope: "floater"},
         {id: "CloseFloater", name: "关闭当前测试浮窗", key: "^w", scope: "floater"},
+        {id: "CloseAll", name: "关闭所有浮窗", key: "^+w", scope: "floater"},
         {id: "PickFloater", name: "选择/切换终端工具", key: "^p", scope: "floater"},
         {id: "MoveUp", name: "切换到上方浮窗", key: "^Up", scope: "active"},
         {id: "MoveDown", name: "切换到下方浮窗", key: "^Down", scope: "active"},
