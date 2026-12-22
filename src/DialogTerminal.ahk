@@ -7,7 +7,7 @@ class DialogTerminal {
         this.scale := A_ScreenDPI / 96
         this.floaters := [], this.floatersHidden := false, this.badgeSeq := 0
         this.lastFloater := 0, this.floaterReturn := 0, this.barReturn := false
-        this.sawFloater := false, this.focusGrace := 0, this.previewId := 0, this.suggestItems := []
+        this.sawFloater := false, this.focusGrace := 0, this.previewId := 0, this.suggestItems := [], this.layoutArm := 0
         this.hkBound := Map(), this.hkActions := Map()
         this.hkCondFloater := ObjBindMethod(this, "FloaterShown")
         this.hkCondActive := ObjBindMethod(this, "FloaterActive")
@@ -134,7 +134,8 @@ class DialogTerminal {
             item := {hwnd: la.hwnd, w: w, h: h, x: "", y: "", moved: false, preview: 0, tabs: [tab], active: 1, id: ++this.badgeSeq, name: ""}
             item.badge := Badge(this.ItemLabel(item), la.hwnd, s)
             this.floaters.Push(item)
-            this.LayoutFloaters()
+            if !this.TryInsertFloater(item)
+                this.LayoutFloaters()
             try WinShow "ahk_id " la.hwnd
             Loop 100 {
                 if DllCall("IsWindowVisible", "ptr", la.hwnd)
@@ -281,13 +282,13 @@ class DialogTerminal {
     OnBarResize() {
         if !this.FloaterShown()
             return
-        this.LayoutFloaters()
         for item in this.floaters {
             if item.preview && item.id = this.previewId {
                 this.PlacePreviewDefault(item)
                 break
             }
         }
+        this.LayoutFloaters()
         this.bar.RaiseSuggest()
     }
 
@@ -567,36 +568,88 @@ class DialogTerminal {
         }
     }
 
-    LayoutFloaters(*) {
-        this.PruneFloaters()
+    TryInsertFloater(item) {
+        if this.floaters.Length < 2
+            return false
         this.SyncPositions()
-        n := this.floaters.Length
-        if !n || this.floatersHidden
-            return
-        s := this.scale, w := this.floaters[1].w, h := this.floaters[1].h, gap := Round(Config.GridGap * s)
+        s := this.scale, gap := Round(Config.GridGap * s)
         bar := this.bar.Rect()
         work := Win32.MonitorAt(bar.x + bar.w // 2, bar.y + bar.h // 2)
-        geo := Layout.Compute(n, w, h, gap, work, bar, s, this.scroll.pos)
-        if geo.scrollMax > 0 {
-            this.scroll.Show(geo.x0 + geo.gridW + Round(Config.ScrollbarGap * s), work.right, work.top
-                , work.bottom - work.top, s, geo.scrollMax, geo.scroll, geo.scrollStep)
+        obs := []
+        for it in this.floaters {
+            if it = item || !Win32.IsWindow(it.hwnd) || it.x = ""
+                continue
+            obs.Push({x: it.x, y: it.y, w: it.w, h: it.h})
+        }
+        p := Layout.Insert(Layout.Area(work, bar, s), obs, item.w, item.h, gap)
+        if !p
+            return false
+        item.x := p.x, item.y := p.y
+        this.PlaceFloater(item)
+        return true
+    }
+
+    ApplyPack(items, gap, work, bar, s) {
+        res := Layout.Pack(items, gap, work, bar, s, this.scroll.pos)
+        if res.scrollMax > 0 {
+            this.scroll.Show(res.x0 + res.contentW + Round(Config.ScrollbarGap * s), work.right, work.top
+                , work.bottom - work.top, s, res.scrollMax, res.scroll, res.scrollStep)
         } else {
             this.scroll.Reset()
             this.scroll.Hide()
         }
-        for i, item in this.floaters {
-            ; 输入框预览的浮窗留在默认位置；拖动/缩放过的浮窗保留原位置，其余按默认网格排布
-            if item.preview || item.moved {
-                if item.badge
-                    this.SyncBadge(item)
-                continue
-            }
-            cell := Layout.Cell(geo, i, w, h, gap)
-            if cell.x = item.x && cell.y = item.y
-                continue
-            item.x := cell.x, item.y := cell.y
+        for i, item in items {
+            p := res.positions[i]
+            item.x := p.x, item.y := p.y
             this.PlaceFloater(item)
         }
+    }
+
+    LayoutFloaters(forceAll := false) {
+        this.PruneFloaters()
+        this.SyncPositions()
+        if !this.floaters.Length || this.floatersHidden
+            return
+        s := this.scale, gap := Round(Config.GridGap * s)
+        bar := this.bar.Rect()
+        work := Win32.MonitorAt(bar.x + bar.w // 2, bar.y + bar.h // 2)
+        if forceAll {
+            this.ApplyPack(this.floaters, gap, work, bar, s)
+            return
+        }
+        fixed := [], movable := []
+        for item in this.floaters {
+            if item.preview || item.moved
+                fixed.Push(item)
+            else
+                movable.Push(item)
+        }
+        if !movable.Length {
+            this.scroll.Reset(), this.scroll.Hide()
+            for item in fixed
+                if item.badge
+                    this.SyncBadge(item)
+            return
+        }
+        if fixed.Length {
+            obs := []
+            for item in fixed
+                if item.x != ""
+                    obs.Push({x: item.x, y: item.y, w: item.w, h: item.h})
+            pos := Layout.PackFree(movable, Layout.Area(work, bar, s), obs, gap)
+            if pos {
+                for i, item in movable {
+                    item.x := pos[i].x, item.y := pos[i].y
+                    this.PlaceFloater(item)
+                }
+                this.scroll.Reset(), this.scroll.Hide()
+                for item in fixed
+                    if item.badge
+                        this.SyncBadge(item)
+                return
+            }
+        }
+        this.ApplyPack(this.floaters, gap, work, bar, s)
     }
 
     ScrollFloaters(step, *) {
@@ -659,7 +712,7 @@ class DialogTerminal {
         catch
             return
         if aw > 0 && ah > 0
-            item.w := aw, item.h := ah
+            item.x := ax, item.y := ay, item.w := aw, item.h := ah
         if item.badge
             this.SyncBadge(item)
     }
@@ -706,12 +759,47 @@ class DialogTerminal {
     ResetLayout(*) {
         if !this.FloaterShown()
             return
+        now := A_TickCount
+        if this.layoutArm && now <= this.layoutArm {
+            this.layoutArm := 0
+            this.RestoreDefaultLayout()
+            return
+        }
+        this.layoutArm := now + Config.LayoutConfirmMs
+        this.SmartLayout()
+    }
+
+    SmartLayout(restoreSize := false) {
+        if !restoreSize
+            this.SyncPositions()
         this.bar.Clear()
         size := Round(Config.DefaultSize * this.scale)
-        for item in this.floaters
-            item.w := size, item.h := size, item.x := "", item.y := "", item.moved := false, item.preview := 0
+        for item in this.floaters {
+            item.preview := 0, item.moved := false, item.x := "", item.y := ""
+            if restoreSize
+                item.w := size, item.h := size
+        }
         this.previewId := 0
-        this.LayoutFloaters()
+        this.LayoutFloaters(true)
+    }
+
+    RestoreDefaultLayout() {
+        prev := Win32.Fg(), res := "No"
+        SetTimer this.watchFn, 0
+        for item in this.floaters
+            try WinSetAlwaysOnTop false, "ahk_id " item.hwnd
+        try
+            res := MsgBox("是否恢复所有浮窗默认大小并重新排布？", Config.Name, "YesNo Icon?")
+        finally {
+            for item in this.floaters
+                try WinSetAlwaysOnTop true, "ahk_id " item.hwnd
+            if this.FloaterShown()
+                SetTimer this.watchFn, Config.WatchInterval
+        }
+        if prev && Win32.IsWindow(prev) && Win32.IsVisible(prev) && !Win32.Iconic(prev)
+            try WinActivate "ahk_id " prev
+        if res = "Yes"
+            this.SmartLayout(true)
     }
 
     MoveFloater(dir, *) {

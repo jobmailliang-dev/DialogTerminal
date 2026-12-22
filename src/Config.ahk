@@ -9,6 +9,7 @@ class Config {
     static MinWidth := 200
     static MinHeight := 140
     static GridGap := 8
+    static LayoutConfirmMs := 2000
     static WatchInterval := 50
     static FocusGraceMs := 1500
     static ScrollbarWidth := 17
@@ -27,7 +28,7 @@ class Config {
     static BarFocusColor := "1F6FEB"
     static Hotkeys := [
         {id: "Toggle", name: "显示/隐藏测试浮窗", key: "^!a", scope: "global"},
-        {id: "ResetLayout", name: "还原布局", key: "^!m", scope: "global"},
+        {id: "ResetLayout", name: "智能排布", key: "^!m", scope: "global"},
         {id: "FocusBar", name: "总控台与浮窗切换焦点", key: "^q", scope: "floater"},
         {id: "AddFloater", name: "新增测试浮窗", key: "^n", scope: "floater"},
         {id: "CloseFloater", name: "关闭当前测试浮窗", key: "^w", scope: "floater"},
