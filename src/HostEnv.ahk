@@ -86,7 +86,7 @@ class HostEnv {
                         key := p
                 }
                 if key != ""
-                    return mods key
+                    return mods "{" key "}"
             }
         return "^+w"
     }
