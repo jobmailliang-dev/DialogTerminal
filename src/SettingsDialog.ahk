@@ -144,17 +144,18 @@ class SettingsDialog {
 
     BuildSettings() {
         p := this.pages[4]
-        p.Push(this.Text(242, 132, 300, 24, "默认终端配置", 10, "242429", true))
-        this.gui.SetFont("s9 norm c242429", "Microsoft YaHei UI")
-        cmdCheck := this.gui.AddCheckBox("x242 y170 w230 h24 BackgroundFFFFFF", "使用windows命令行")
+        p.Push(this.Text(242, 132, 190, 24, "启动方式", 10, "242429", true))
+        p.Push(this.Text(242, 163, 190, 21, "新浮窗使用的终端窗口", 9, "777780"))
+        this.gui.SetFont("s10 norm c242429", "Microsoft YaHei UI")
+        cmdCheck := this.gui.AddCheckBox("x444 y146 w230 h24 BackgroundFFFFFF", "使用 Windows 命令行")
         cmdCheck.Value := this.useCmd
         cmdCheck.OnEvent("Click", ObjBindMethod(this, "ToggleUseCmd"))
-        p.Push(cmdCheck, this.Text(466, 172, 360, 23, "勾选后新启动的浮窗使用 cmd.exe 窗口", 9, "696974"))
-        p.Push(this.Text(242, 216, 300, 24, "Windows Terminal 路径", 10, "242429", true))
-        p.Push(this.Text(242, 247, 190, 21, "留空自动检测，可填目录或 wt.exe", 9, "777780"))
-        this.wtEdit := this.Edit(454, 220, 354, 23, this.originalWt, "如 D:\Program Files\WindowsApps\Microsoft.WindowsTerminal_...")
+        p.Push(cmdCheck)
+        p.Push(this.Text(242, 212, 190, 24, "Windows Terminal 路径", 10, "242429", true))
+        p.Push(this.Text(242, 243, 190, 21, "留空自动检测", 9, "777780"))
+        this.wtEdit := this.Edit(454, 211, 354, 23, this.originalWt, "目录或 wt.exe 路径")
         p.Push(this.wtEdit)
-        p.Push(this.Text(220, 320, 610, 25, "保存后对新启动的浮窗生效，已有浮窗保留。", 9, "696974"))
+        p.Push(this.Text(220, 316, 610, 25, "保存后对新启动的浮窗生效，已有浮窗保留。", 9, "696974"))
     }
 
     SelectPage(idx, *) {
