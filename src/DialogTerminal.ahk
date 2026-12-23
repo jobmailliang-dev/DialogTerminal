@@ -70,7 +70,7 @@ class DialogTerminal {
     NewFloater() {
         if this.floatersHidden
             return
-        this.desktop := Win32.CurrentDesktop(), this.desktopId := Win32.DesktopId(this.desktop)
+        try this.desktop := Win32.CurrentDesktop(), this.desktopId := Win32.DesktopId(this.desktop)
         keepBar := this.bar && this.bar.IsForeground()
         SetTimer this.watchFn, 0
         this.focusGrace := A_TickCount + Config.FocusGraceMs
@@ -550,7 +550,11 @@ class DialogTerminal {
         if this.floatersHidden || !this.floaters.Length
             return
         owner := this.SyncBarDesktop()
-        if owner && this.desktopId != Win32.DesktopId(Win32.CurrentDesktop()) {
+        try
+            id := Win32.DesktopId(Win32.CurrentDesktop())
+        catch
+            id := this.desktopId
+        if owner && this.desktopId != id {
             this.HideFloaters(false)
             return
         }
@@ -962,7 +966,11 @@ class DialogTerminal {
             return
         SetTimer this.watchFn, 0
         target := this.ActiveFloater()
-        desktop := Win32.CurrentDesktop(), id := Win32.DesktopId(desktop)
+        desktop := this.desktop, id := this.desktopId
+        try {
+            desktop := Win32.CurrentDesktop()
+            id := Win32.DesktopId(desktop)
+        }
         if id != this.desktopId {
             moved := []
             try {
