@@ -63,10 +63,22 @@ class ScrollPanel {
         if !this.bar || lParam != this.bar
             return
         code := wParam & 0xFFFF
-        if code = 4 || code = 5
-            this.pos := (wParam >> 16) & 0xFFFF
-        else
-            this.pos := DllCall("GetScrollPos", "ptr", this.bar, "int", 2)
+        switch code {
+            case 0: this.pos -= this.step
+            case 1: this.pos += this.step
+            case 2: this.pos -= this.bottom - this.top
+            case 3: this.pos += this.bottom - this.top
+            case 4, 5:
+                si := Buffer(28, 0)
+                NumPut("uint", 28, "uint", 0x10, si)
+                if !DllCall("GetScrollInfo", "ptr", this.bar, "int", 2, "ptr", si)
+                    return
+                this.pos := NumGet(si, 24, "int")
+            case 6: this.pos := 0
+            case 7: this.pos := this.max
+            default: return
+        }
+        this.pos := Max(0, Min(this.pos, this.max))
         fn := this.onChange
         fn()
         return 0
