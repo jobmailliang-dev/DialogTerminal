@@ -2,11 +2,11 @@
 #Requires AutoHotkey v2.0
 
 class DialogTerminal {
-    __New() {
+    __New(manager) {
         Win32.EnableDpiAwareness()
         this.scale := A_ScreenDPI / 96
         this.desktop := Win32.CurrentDesktop(), this.desktopId := Win32.DesktopId(this.desktop)
-        this.floaters := [], this.floatersHidden := false, this.badgeSeq := 0
+        this.manager := manager, this.floaters := [], this.floatersHidden := false
         this.lastFloater := 0, this.floaterReturn := 0, this.barReturn := false
         this.sawFloater := false, this.focusGrace := 0, this.previewId := 0, this.suggestItems := [], this.layoutArm := 0
         this.watchFn := ObjBindMethod(this, "WatchFloaters")
@@ -85,7 +85,7 @@ class DialogTerminal {
         try {
             WinSetAlwaysOnTop true, "ahk_id " la.hwnd
             tab := {bound: "", tool: "命令提示符", cmd: "", launched: false, pid: la.pid, runAt: 0, title: la.title, id: la.id}
-            item := {hwnd: la.hwnd, w: w, h: h, x: "", y: "", moved: false, preview: 0, tabs: [tab], active: 1, id: ++this.badgeSeq, name: ""}
+            item := {hwnd: la.hwnd, w: w, h: h, x: "", y: "", moved: false, preview: 0, tabs: [tab], active: 1, id: this.manager.NextBadgeId(), name: ""}
             item.badge := Badge(this.ItemLabel(item), la.hwnd, s)
             this.floaters.Push(item)
             this.SyncBarDesktop()
@@ -433,13 +433,7 @@ class DialogTerminal {
             if !ok
                 return "仅支持字母和中文"
         }
-        for it in this.floaters {
-            if it = item || !Win32.IsWindow(it.hwnd)
-                continue
-            if StrCompare(this.ItemLabel(it), name, false) = 0
-                return "名称已存在"
-        }
-        return ""
+        return this.manager.NameInUse(name, item) ? "名称已存在" : ""
     }
 
     ApplyRename(item, name) {
@@ -698,7 +692,6 @@ class DialogTerminal {
         this.floaters := keep
         this.SyncBarDesktop()
         if !this.floaters.Length {
-            this.badgeSeq := 0
             SetTimer this.watchFn, 0
             this.menu.Close(false)
             this.floatersHidden := false
@@ -975,7 +968,6 @@ class DialogTerminal {
             this.lastFloater := 0
         Win32.Close(it.hwnd)
         if !this.floaters.Length {
-            this.badgeSeq := 0
             SetTimer this.watchFn, 0
             this.menu.Close(false)
             this.floatersHidden := false
@@ -994,7 +986,7 @@ class DialogTerminal {
         SetTimer this.watchFn, 0
         this.menu.Close(false)
         this.previewId := 0
-        list := this.floaters, this.floaters := [], this.floatersHidden := false, this.lastFloater := 0, this.badgeSeq := 0
+        list := this.floaters, this.floaters := [], this.floatersHidden := false, this.lastFloater := 0
         this.scroll.Reset(), this.scroll.Hide()
         this.bar.Clear()
         this.bar.Hide()

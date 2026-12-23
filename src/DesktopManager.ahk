@@ -3,7 +3,7 @@
 
 class DesktopManager {
     __New() {
-        this.groups := [], this.singleGroup := 0, this.lastGroup := 0
+        this.groups := [], this.singleGroup := 0, this.lastGroup := 0, this.badgeSeq := 0
         this.allDesktops := Settings.BarAllDesktops()
         this.hkBound := Map(), this.hkActions := Map()
         this.hkCondFloater := ObjBindMethod(this, "FloaterShown")
@@ -36,6 +36,22 @@ class DesktopManager {
         return 0
     }
 
+    NextBadgeId() {
+        for group in this.groups
+            for item in group.floaters
+                if Win32.IsWindow(item.hwnd)
+                    return ++this.badgeSeq
+        return this.badgeSeq := 1
+    }
+
+    NameInUse(name, except) {
+        for group in this.groups
+            for item in group.floaters
+                if item != except && Win32.IsWindow(item.hwnd) && StrCompare(group.ItemLabel(item), name, false) = 0
+                    return true
+        return false
+    }
+
     CurrentGroup(create := false) {
         group := Settings.BarAllDesktops() ? this.FindCurrentGroup() : this.singleGroup
         if !group && !Settings.BarAllDesktops() {
@@ -52,7 +68,7 @@ class DesktopManager {
                 }
             }
             if !group {
-                group := DialogTerminal()
+                group := DialogTerminal(this)
                 group.Start()
                 this.groups.Push(group)
             }
