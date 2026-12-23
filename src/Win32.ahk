@@ -131,7 +131,7 @@ class Win32 {
     }
 
     static Place(hwnd, x, y, w, h) {
-        return DllCall("SetWindowPos", "ptr", hwnd, "ptr", -1, "int", x, "int", y, "int", w, "int", h, "uint", 0x0010)
+        return DllCall("SetWindowPos", "ptr", hwnd, "ptr", 0, "int", x, "int", y, "int", w, "int", h, "uint", 0x0014)
     }
 
     static TopMost(hwnd) {
