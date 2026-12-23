@@ -564,7 +564,7 @@ class DialogTerminal {
         }
         for item in this.floaters {
             if item.hwnd = fg {
-                if item != this.lastFloater
+                if item != this.lastFloater || this.FloaterCovered(item.hwnd)
                     Win32.TopMost(item.hwnd)
                 this.lastFloater := item, this.sawFloater := true, this.barReturn := false
                 this.bar.Raise()
@@ -759,6 +759,16 @@ class DialogTerminal {
         y := NumGet(pt, 4, "int") + NumGet(rect, 12, "int") - item.badge.h
         if x != item.badge.x || y != item.badge.y
             item.badge.MoveTo(x, y)
+    }
+
+    FloaterCovered(hwnd) {
+        h := DllCall("GetWindow", "ptr", hwnd, "uint", 3, "ptr")
+        while h {
+            if this.IsFloater(h)
+                return true
+            h := DllCall("GetWindow", "ptr", h, "uint", 3, "ptr")
+        }
+        return false
     }
 
     IsFloater(hwnd) {
