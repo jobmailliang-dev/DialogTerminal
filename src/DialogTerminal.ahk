@@ -751,7 +751,8 @@ class DialogTerminal {
     ZoomFloaters(step, *) {
         if !this.floaters.Length || this.floatersHidden
             return
-        this.bar.Clear()
+        if !this.BarActive()
+            this.bar.Clear()
         factor := step > 0 ? 1.1 : 1 / 1.1
         s := this.scale, w := Max(Round(Config.MinWidth * s), Round(this.floaters[1].w * factor)), h := Max(Round(Config.MinHeight * s), Round(this.floaters[1].h * factor))
         for item in this.floaters

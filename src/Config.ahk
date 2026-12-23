@@ -38,7 +38,7 @@ class Config {
         {id: "MoveDown", name: "切换到下方浮窗", key: "^Down", scope: "active"},
         {id: "MoveLeft", name: "切换到左侧浮窗", key: "^Left", scope: "active"},
         {id: "MoveRight", name: "切换到右侧浮窗", key: "^Right", scope: "active"},
-        {id: "ZoomIn", name: "放大全部浮窗", key: "^+=", scope: "active"},
-        {id: "ZoomOut", name: "缩小全部浮窗", key: "^+-", scope: "active"}
+        {id: "ZoomIn", name: "放大全部浮窗", key: "^+=", scope: "floater"},
+        {id: "ZoomOut", name: "缩小全部浮窗", key: "^+-", scope: "floater"}
     ]
 }
