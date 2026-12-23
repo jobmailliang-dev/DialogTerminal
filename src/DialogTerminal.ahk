@@ -662,6 +662,10 @@ class DialogTerminal {
         return this.scroll.Hover()
     }
 
+    BarScrollActive() {
+        return this.FloaterShown() && this.BarActive() && this.scroll.max > 0
+    }
+
     RevealFloater(item) {
         if this.scroll.max <= 0 || !Win32.IsWindow(item.hwnd)
             return

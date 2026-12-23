@@ -93,6 +93,11 @@ class DesktopManager {
         return group && group.FloaterActive() && group.desktopId = this.desktopId
     }
 
+    BarScrollActive(*) {
+        group := this.CurrentGroup()
+        return group && group.BarScrollActive() && group.desktopId = this.desktopId
+    }
+
     OpenFloater(*) => this.HotkeyAction("Toggle")
 
     HotkeyAction(id, *) {

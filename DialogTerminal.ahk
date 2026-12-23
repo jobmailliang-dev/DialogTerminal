@@ -58,7 +58,7 @@ Down::App.BarNav(1)
 Enter::App.BarEnter()
 NumpadEnter::App.BarEnter()
 Esc::App.BarEsc()
-#HotIf App.FloaterScrollHover()
+#HotIf App.FloaterScrollHover() || App.BarScrollActive()
 WheelUp::App.ScrollFloaters(-1)
 WheelDown::App.ScrollFloaters(1)
 #HotIf
