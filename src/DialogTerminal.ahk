@@ -122,13 +122,17 @@ class DialogTerminal {
         if !this.bar || !this.FloaterShown()
             return
         if this.bar.IsForeground() {
-            item := this.DefaultFloater()
+            item := this.FindTokenFloater(this.bar.GetText())
             if !item
                 item := this.ActiveFloater()
             if item
                 this.FocusFloater(item)
             return
         }
+        fg := Win32.Fg()
+        for item in this.floaters
+            if item.hwnd = fg
+                this.lastFloater := item
         this.bar.Focus()
         if this.bar.IsForeground()
             this.barReturn := true
