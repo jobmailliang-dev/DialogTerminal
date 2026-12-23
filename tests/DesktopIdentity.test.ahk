@@ -50,6 +50,14 @@ SpawnPeer(*) {
     return {hwnd: hwnd, pid: pid, title: "Desktop identity", id: Terminals.NextId()}
 }
 
+WaitForClosedFloaters(group) {
+    deadline := A_TickCount + 3000
+    while group.floaters.Length && A_TickCount < deadline
+        Sleep 10
+    if group.floaters.Length
+        throw Error("Closed terminal windows were not removed")
+}
+
 SwitchDesktop(service, desktop, manager) {
     ComCall(9, service.manager, "ptr", desktop.Ptr)
     deadline := A_TickCount + 2000, id := Win32.DesktopId(desktop)
@@ -94,11 +102,13 @@ RunChecks() {
         Check(!second.FindFloater("Worker") && first.FindFloater("Worker") = a, "command targets remain local to each desktop")
 
         manager.HotkeyAction("CloseAll")
+        WaitForClosedFloaters(second)
         Check(Win32.IsWindow(a.hwnd) && !second.floaters.Length, "close all only closes the current desktop group")
         manager.OpenFloater()
         d := second.floaters[1]
         Check(d.id = 4, "closing one group does not reset global numbering")
         first.CloseFloater(a)
+        WaitForClosedFloaters(first)
         Check(second.ValidateName(d, "worker") = "", "closing a terminal releases its name")
         manager.HotkeyAction("AddFloater")
         e := second.floaters[2]
@@ -125,7 +135,9 @@ RunChecks() {
         second.ApplyRename(e, "Hidden")
         Check(first.ValidateName(f, "hidden") != "", "mode changes retain names in inactive desktop groups")
         second.CloseFloaters()
+        WaitForClosedFloaters(second)
         manager.HotkeyAction("CloseAll")
+        WaitForClosedFloaters(first)
         manager.OpenFloater()
         Check(first.floaters[1].id = 1, "numbering restarts only after every desktop group closes")
         SetTimer first.watchFn, 0

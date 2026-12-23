@@ -10,6 +10,7 @@ class DialogTerminal {
         this.lastFloater := 0, this.floaterReturn := 0, this.barReturn := false
         this.sawFloater := false, this.focusGrace := 0, this.previewId := 0, this.suggestItems := [], this.layoutArm := 0
         this.watchFn := ObjBindMethod(this, "WatchFloaters")
+        this.pruneFn := ObjBindMethod(this, "CheckFloaters")
         this.scroll := ScrollPanel(ObjBindMethod(this, "LayoutFloaters"))
         this.menu := ToolMenu(ObjBindMethod(this, "OnMenuPick"), ObjBindMethod(this, "OnMenuChecked"), ObjBindMethod(this, "FocusFloater"), ObjBindMethod(this, "OnMenuStatus"), ObjBindMethod(this, "OnMenuRename"))
         this.bar := 0
@@ -112,6 +113,7 @@ class DialogTerminal {
                 this.sawFloater := true, this.barReturn := false
             this.bar.Show()
         }
+        SetTimer this.pruneFn, Config.WatchInterval
         SetTimer this.watchFn, Config.WatchInterval
         return item
     }
@@ -544,6 +546,7 @@ class DialogTerminal {
     }
 
     WatchFloaters(*) {
+        this.CheckFloaters()
         if this.floatersHidden || !this.floaters.Length
             return
         owner := this.SyncBarDesktop()
@@ -709,6 +712,24 @@ class DialogTerminal {
         this.LayoutFloaters()
     }
 
+    CheckFloaters(*) {
+        changed := false, next := 0
+        for i, item in this.floaters {
+            if !Win32.IsWindow(item.hwnd) {
+                changed := true
+                if item = this.lastFloater
+                    next := i
+            }
+        }
+        if !changed
+            return
+        fg := Win32.Fg()
+        focus := next && (this.IsFloater(fg) || this.IsBar(fg))
+        this.LayoutFloaters()
+        if focus && this.FloaterShown()
+            this.FocusFloater(this.floaters[Min(next, this.floaters.Length)])
+    }
+
     PruneFloaters() {
         keep := []
         for item in this.floaters {
@@ -727,6 +748,7 @@ class DialogTerminal {
         this.SyncBarDesktop()
         if !this.floaters.Length {
             SetTimer this.watchFn, 0
+            SetTimer this.pruneFn, 0
             this.menu.Close(false)
             this.floatersHidden := false
             this.bar.Clear()
@@ -1006,48 +1028,27 @@ class DialogTerminal {
         }
         if !idx
             return
-        it := this.floaters.RemoveAt(idx)
-        this.SyncBarDesktop()
-        if it.preview
-            this.previewId := 0
-        if it.badge
-            it.badge.Destroy()
-        if it = this.lastFloater
-            this.lastFloater := 0
+        it := this.floaters[idx]
+        this.menu.Close(false)
+        if !this.floatersHidden
+            this.FocusFloater(it)
         Win32.Close(it.hwnd)
-        if !this.floaters.Length {
-            SetTimer this.watchFn, 0
-            this.menu.Close(false)
-            this.floatersHidden := false
-            this.bar.Clear()
-            this.bar.Hide()
-            this.scroll.Reset(), this.scroll.Hide()
-            return
-        }
-        if !this.floatersHidden {
-            this.LayoutFloaters()
-            try WinActivate "ahk_id " this.floaters[Min(idx, this.floaters.Length)].hwnd
-        }
     }
 
     CloseFloaters(*) {
-        SetTimer this.watchFn, 0
         this.menu.Close(false)
-        this.previewId := 0
-        list := this.floaters, this.floaters := [], this.floatersHidden := false, this.lastFloater := 0
-        this.scroll.Reset(), this.scroll.Hide()
-        this.bar.Clear()
-        this.bar.Hide()
-        this.SyncBarDesktop()
-        for item in list {
-            if item.badge
-                item.badge.Destroy()
+        for item in this.floaters.Clone()
             Win32.Close(item.hwnd)
-        }
     }
 
     Shutdown(*) {
+        SetTimer this.watchFn, 0
+        SetTimer this.pruneFn, 0
         this.CloseFloaters()
+        for item in this.floaters
+            if item.badge
+                item.badge.Destroy()
+        this.floaters := []
         this.scroll.Destroy()
         if this.bar
             this.bar.Destroy()
