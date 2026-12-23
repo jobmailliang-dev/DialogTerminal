@@ -5,6 +5,7 @@ class Settings {
     static vals := ""
     static keys := ""
     static barAcrossDesktops := false
+    static useWindowsCmd := false
     static KeyMap := Map(
         "up", "Up", "down", "Down", "left", "Left", "right", "Right",
         "enter", "Enter", "return", "Enter", "esc", "Esc", "escape", "Esc",
@@ -45,6 +46,7 @@ class Settings {
             }
         }
         this.barAcrossDesktops := IniRead(path, "Window", "BarAllDesktops", 0) = "1"
+        this.useWindowsCmd := IniRead(path, "Window", "UseWindowsCmd", 0) = "1"
         this.vals := vals, this.keys := keys
         return vals
     }
@@ -77,18 +79,27 @@ class Settings {
         return this.barAcrossDesktops
     }
 
-    static Save(vals, keys := "", barAllDesktops := unset) {
+    static UseWindowsCmd() {
+        if !IsObject(this.keys)
+            this.Load()
+        return this.useWindowsCmd
+    }
+
+    static Save(vals, keys := "", barAllDesktops := unset, useWindowsCmd := unset) {
         if !IsObject(keys)
             keys := this.GetKeys()
         if !IsSet(barAllDesktops)
             barAllDesktops := this.BarAllDesktops()
+        if !IsSet(useWindowsCmd)
+            useWindowsCmd := this.UseWindowsCmd()
         path := this.Path()
         for t in Tools.Catalog
             IniWrite(vals.Has(t[2]) ? vals[t[2]] : "", path, "Append", t[2])
         for h in Config.Hotkeys
             IniWrite(keys.Has(h.id) ? keys[h.id] : h.key, path, "Hotkey", h.id)
         IniWrite(barAllDesktops ? 1 : 0, path, "Window", "BarAllDesktops")
-        this.barAcrossDesktops := !!barAllDesktops
+        IniWrite(useWindowsCmd ? 1 : 0, path, "Window", "UseWindowsCmd")
+        this.barAcrossDesktops := !!barAllDesktops, this.useWindowsCmd := !!useWindowsCmd
         this.vals := vals, this.keys := keys
     }
 

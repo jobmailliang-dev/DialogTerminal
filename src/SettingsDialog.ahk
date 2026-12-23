@@ -62,7 +62,7 @@ class SettingsDialog {
         this.buttons := Map(), this.pages := [[], [], []], this.navButtons := []
         this.toolEdits := Map(), this.hkEdits := Map(), this.hkDefaults := Map(), this.previews := Map()
         this.originalTools := Map(), this.originalKeys := Map(), this.originalMode := Settings.BarAllDesktops()
-        this.mode := this.originalMode, this.ready := false
+        this.mode := this.originalMode, this.originalCmd := Settings.UseWindowsCmd(), this.useCmd := this.originalCmd, this.ready := false
         this.background := g.AddPicture("x0 y0 w860 h600", this.assets "\commands.png")
         this.Text(52, 24, 130, 25, "DialogTerminal", 10, "242429", true)
         this.Text(20, 76, 148, 20, "配置管理", 9, "777780")
@@ -103,6 +103,12 @@ class SettingsDialog {
             p.Push(ed, preview)
         }
         p.Push(this.Text(220, 454, 610, 25, "参数仅对新启动的终端标签页生效。", 9, "696974"))
+        p.Push(this.Text(242, 492, 300, 24, "默认终端配置", 10, "242429", true))
+        this.gui.SetFont("s9 norm c242429", "Microsoft YaHei UI")
+        cmdCheck := this.gui.AddCheckBox("x242 y526 w230 h24 BackgroundTrans", "使用windows命令行")
+        cmdCheck.Value := this.useCmd
+        cmdCheck.OnEvent("Click", ObjBindMethod(this, "ToggleUseCmd"))
+        p.Push(cmdCheck, this.Text(466, 528, 360, 23, "勾选后新启动的浮窗使用 cmd.exe 窗口", 9, "696974"))
         this.UpdatePreviews()
     }
 
@@ -162,6 +168,11 @@ class SettingsDialog {
         this.OnChange()
     }
 
+    ToggleUseCmd(ctrl, *) {
+        this.useCmd := ctrl.Value
+        this.OnChange()
+    }
+
     ResetHotkey(id, *) {
         this.hkEdits[id].Value := Settings.HotkeyDisplay(this.hkDefaults[id])
         this.OnChange()
@@ -179,6 +190,7 @@ class SettingsDialog {
             return
         this.UpdatePreviews()
         count := this.mode != this.originalMode ? 1 : 0
+        count += this.useCmd != this.originalCmd
         for cmd, ed in this.toolEdits
             count += Trim(ed.Value) != this.originalTools[cmd]
         for id, ed in this.hkEdits
@@ -211,7 +223,7 @@ class SettingsDialog {
                 return this.Reject("「" h.name "」与「" used[key] "」快捷键重复", h.id)
             used[key] := h.name, keys[h.id] := key
         }
-        try Settings.Save(vals, keys, this.mode)
+        try Settings.Save(vals, keys, this.mode, this.useCmd)
         catch as e {
             this.status.SetFont("cB74242")
             this.status.Value := "保存失败：" e.Message

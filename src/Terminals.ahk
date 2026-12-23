@@ -227,7 +227,7 @@ class Terminals {
         title := this.NextTitle("FastCmd"), id := this.NextId()
         arg := HostEnv.CmdKeep() "set DT_TAB=" id "&& title " title
         tries := [["conhost.exe " arg, "ConsoleWindowClass"]]
-        wt := HostEnv.WtPath()
+        wt := !Settings.UseWindowsCmd() ? HostEnv.WtPath() : ""
         if wt
             tries.InsertAt(1, ['"' wt '" -w new --title "' title '" ' arg, "CASCADIA_HOSTING_WINDOW_CLASS"])
         oldDHW := A_DetectHiddenWindows
