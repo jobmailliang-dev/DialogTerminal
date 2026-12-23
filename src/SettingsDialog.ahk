@@ -63,7 +63,8 @@ class SettingsDialog {
         this.buttons := Map(), this.pages := [[], [], [], []], this.navButtons := []
         this.toolEdits := Map(), this.hkEdits := Map(), this.hkDefaults := Map(), this.previews := Map()
         this.originalTools := Map(), this.originalKeys := Map(), this.originalMode := Settings.BarAllDesktops()
-        this.mode := this.originalMode, this.originalCmd := Settings.UseWindowsCmd(), this.useCmd := this.originalCmd, this.ready := false
+        this.mode := this.originalMode, this.originalCmd := Settings.UseWindowsCmd(), this.useCmd := this.originalCmd
+        this.originalWt := Settings.WtPath(), this.ready := false
         this.background := g.AddPicture("x0 y0 w860 h600", this.assets "\commands.png")
         this.Text(52, 24, 130, 25, "DialogTerminal", 10, "242429", true)
         this.Text(20, 76, 148, 20, "配置管理", 9, "777780")
@@ -149,7 +150,11 @@ class SettingsDialog {
         cmdCheck.Value := this.useCmd
         cmdCheck.OnEvent("Click", ObjBindMethod(this, "ToggleUseCmd"))
         p.Push(cmdCheck, this.Text(466, 172, 360, 23, "勾选后新启动的浮窗使用 cmd.exe 窗口", 9, "696974"))
-        p.Push(this.Text(220, 286, 610, 25, "保存后对新启动的浮窗生效，已有浮窗保留。", 9, "696974"))
+        p.Push(this.Text(242, 216, 300, 24, "Windows Terminal 路径", 10, "242429", true))
+        p.Push(this.Text(242, 247, 190, 21, "留空自动检测，可填目录或 wt.exe", 9, "777780"))
+        this.wtEdit := this.Edit(454, 220, 354, 23, this.originalWt, "如 D:\Program Files\WindowsApps\Microsoft.WindowsTerminal_...")
+        p.Push(this.wtEdit)
+        p.Push(this.Text(220, 320, 610, 25, "保存后对新启动的浮窗生效，已有浮窗保留。", 9, "696974"))
     }
 
     SelectPage(idx, *) {
@@ -198,6 +203,7 @@ class SettingsDialog {
         this.UpdatePreviews()
         count := this.mode != this.originalMode ? 1 : 0
         count += this.useCmd != this.originalCmd
+        count += Trim(this.wtEdit.Value, ' "') != this.originalWt
         for cmd, ed in this.toolEdits
             count += Trim(ed.Value) != this.originalTools[cmd]
         for id, ed in this.hkEdits
@@ -230,7 +236,7 @@ class SettingsDialog {
                 return this.Reject("「" h.name "」与「" used[key] "」快捷键重复", h.id)
             used[key] := h.name, keys[h.id] := key
         }
-        try Settings.Save(vals, keys, this.mode, this.useCmd)
+        try Settings.Save(vals, keys, this.mode, this.useCmd, Trim(this.wtEdit.Value, ' "'))
         catch as e {
             this.status.SetFont("cB74242")
             this.status.Value := "保存失败：" e.Message

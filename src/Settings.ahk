@@ -6,6 +6,7 @@ class Settings {
     static keys := ""
     static barAcrossDesktops := false
     static windowsCmd := false
+    static wtExe := ""
     static KeyMap := Map(
         "up", "Up", "down", "Down", "left", "Left", "right", "Right",
         "enter", "Enter", "return", "Enter", "esc", "Esc", "escape", "Esc",
@@ -47,6 +48,7 @@ class Settings {
         }
         this.barAcrossDesktops := IniRead(path, "Window", "BarAllDesktops", 0) = "1"
         this.windowsCmd := IniRead(path, "Window", "UseWindowsCmd", 0) = "1"
+        this.wtExe := Trim(IniRead(path, "Window", "WtPath", ""))
         this.vals := vals, this.keys := keys
         return vals
     }
@@ -85,13 +87,21 @@ class Settings {
         return this.windowsCmd
     }
 
-    static Save(vals, keys := "", barAllDesktops := unset, windowsCmd := unset) {
+    static WtPath() {
+        if !IsObject(this.keys)
+            this.Load()
+        return this.wtExe
+    }
+
+    static Save(vals, keys := "", barAllDesktops := unset, windowsCmd := unset, wtExe := unset) {
         if !IsObject(keys)
             keys := this.GetKeys()
         if !IsSet(barAllDesktops)
             barAllDesktops := this.BarAllDesktops()
         if !IsSet(windowsCmd)
             windowsCmd := this.UseWindowsCmd()
+        if !IsSet(wtExe)
+            wtExe := this.WtPath()
         path := this.Path()
         for t in Tools.Catalog
             IniWrite(vals.Has(t[2]) ? vals[t[2]] : "", path, "Append", t[2])
@@ -99,7 +109,8 @@ class Settings {
             IniWrite(keys.Has(h.id) ? keys[h.id] : h.key, path, "Hotkey", h.id)
         IniWrite(barAllDesktops ? 1 : 0, path, "Window", "BarAllDesktops")
         IniWrite(windowsCmd ? 1 : 0, path, "Window", "UseWindowsCmd")
-        this.barAcrossDesktops := !!barAllDesktops, this.windowsCmd := !!windowsCmd
+        IniWrite(Trim(wtExe), path, "Window", "WtPath")
+        this.barAcrossDesktops := !!barAllDesktops, this.windowsCmd := !!windowsCmd, this.wtExe := Trim(wtExe)
         this.vals := vals, this.keys := keys
     }
 

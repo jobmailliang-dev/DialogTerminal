@@ -52,6 +52,12 @@ class HostEnv {
     }
 
     static WtPath() {
+        custom := Trim(Settings.WtPath(), ' "')
+        if custom != "" {
+            exe := DirExist(custom) ? custom "\wt.exe" : custom
+            if FileExist(exe)
+                return exe
+        }
         wt := EnvGet("LOCALAPPDATA") "\Microsoft\WindowsApps\wt.exe"
         return FileExist(wt) ? wt : ""
     }
