@@ -320,6 +320,10 @@ class DialogTerminal {
         if this.floatersHidden
             this.ShowFloaters()
         this.PreviewFloater(item)
+        if Win32.ClassName(item.hwnd) = "ConsoleWindowClass" {
+            this.SendToConsole(item.hwnd, cmd)
+            return
+        }
         old := ClipboardAll()
         try {
             A_Clipboard := cmd
@@ -335,6 +339,27 @@ class DialogTerminal {
             try A_Clipboard := old
             this.bar.Refocus()
         }
+    }
+
+    SendToConsole(hwnd, cmd) {
+        if !hwnd || !Win32.IsWindow(hwnd)
+            return
+        for ch in StrSplit(cmd) {
+            code := Ord(ch)
+            if code = 0x0D
+                continue
+            if code = 0x0A {
+                DllCall("PostMessageW", "ptr", hwnd, "uint", 0x0102, "ptr", 13, "ptr", 1)
+            } else if code > 0xFFFF {
+                code -= 0x10000
+                DllCall("PostMessageW", "ptr", hwnd, "uint", 0x0102, "ptr", 0xD800 + (code >> 10), "ptr", 1)
+                DllCall("PostMessageW", "ptr", hwnd, "uint", 0x0102, "ptr", 0xDC00 + (code & 0x3FF), "ptr", 1)
+            } else
+                DllCall("PostMessageW", "ptr", hwnd, "uint", 0x0102, "ptr", code, "ptr", 1)
+        }
+        Sleep 40
+        DllCall("PostMessageW", "ptr", hwnd, "uint", 0x0102, "ptr", 13, "ptr", 1)
+        Sleep 40
     }
 
     PreviewFloater(item) {
