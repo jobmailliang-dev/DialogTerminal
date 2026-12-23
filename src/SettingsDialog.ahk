@@ -24,6 +24,7 @@ class SettingsDialog {
         FileInstall "assets\settings\commands.png", dir "\commands.png", true
         FileInstall "assets\settings\hotkeys.png", dir "\hotkeys.png", true
         FileInstall "assets\settings\dock.png", dir "\dock.png", true
+        FileInstall "assets\settings\settings.png", dir "\settings.png", true
         return dir
     }
 
@@ -59,14 +60,14 @@ class SettingsDialog {
         g.BackColor := "F4F4F6"
         g.MarginX := 0, g.MarginY := 0
         this.assets := SettingsDialog.AssetDir(), this.page := 1
-        this.buttons := Map(), this.pages := [[], [], []], this.navButtons := []
+        this.buttons := Map(), this.pages := [[], [], [], []], this.navButtons := []
         this.toolEdits := Map(), this.hkEdits := Map(), this.hkDefaults := Map(), this.previews := Map()
         this.originalTools := Map(), this.originalKeys := Map(), this.originalMode := Settings.BarAllDesktops()
         this.mode := this.originalMode, this.originalCmd := Settings.UseWindowsCmd(), this.useCmd := this.originalCmd, this.ready := false
         this.background := g.AddPicture("x0 y0 w860 h600", this.assets "\commands.png")
         this.Text(52, 24, 130, 25, "DialogTerminal", 10, "242429", true)
         this.Text(20, 76, 148, 20, "配置管理", 9, "777780")
-        for i, name in ["终端命令", "快捷键", "Dock 运行方式"]
+        for i, name in ["终端命令", "快捷键", "Dock 运行方式", "设置"]
             this.navButtons.Push(this.Button(12, 108 + (i - 1) * 46, 166, 38, name, "nav", ObjBindMethod(this, "SelectPage", i), i))
         this.Text(20, 562, 150, 23, "Esc 关闭", 9, "777780")
         this.title := this.Text(218, 24, 618, 32, "终端命令", 18, "242429", true)
@@ -74,6 +75,7 @@ class SettingsDialog {
         this.BuildCommands()
         this.BuildHotkeys()
         this.BuildDock()
+        this.BuildSettings()
         this.status := this.Text(218, 563, 408, 23, "无未保存的修改", 9, "777780")
         this.cancel := this.Button(642, 558, 82, 30, "取消", "secondary", ObjBindMethod(this, "Close"))
         this.saveButton := this.Button(736, 558, 100, 30, "保存", "primary", ObjBindMethod(this, "Save"))
@@ -103,12 +105,6 @@ class SettingsDialog {
             p.Push(ed, preview)
         }
         p.Push(this.Text(220, 454, 610, 25, "参数仅对新启动的终端标签页生效。", 9, "696974"))
-        p.Push(this.Text(242, 492, 300, 24, "默认终端配置", 10, "242429", true))
-        this.gui.SetFont("s9 norm c242429", "Microsoft YaHei UI")
-        cmdCheck := this.gui.AddCheckBox("x242 y526 w230 h24 BackgroundFFFFFF", "使用windows命令行")
-        cmdCheck.Value := this.useCmd
-        cmdCheck.OnEvent("Click", ObjBindMethod(this, "ToggleUseCmd"))
-        p.Push(cmdCheck, this.Text(466, 528, 360, 23, "勾选后新启动的浮窗使用 cmd.exe 窗口", 9, "696974"))
         this.UpdatePreviews()
     }
 
@@ -145,13 +141,24 @@ class SettingsDialog {
         p.Push(this.Text(220, 326, 610, 25, "保存后立即生效，已有终端保留。", 9, "696974"))
     }
 
+    BuildSettings() {
+        p := this.pages[4]
+        p.Push(this.Text(242, 132, 300, 24, "默认终端配置", 10, "242429", true))
+        this.gui.SetFont("s9 norm c242429", "Microsoft YaHei UI")
+        cmdCheck := this.gui.AddCheckBox("x242 y170 w230 h24 BackgroundFFFFFF", "使用windows命令行")
+        cmdCheck.Value := this.useCmd
+        cmdCheck.OnEvent("Click", ObjBindMethod(this, "ToggleUseCmd"))
+        p.Push(cmdCheck, this.Text(466, 172, 360, 23, "勾选后新启动的浮窗使用 cmd.exe 窗口", 9, "696974"))
+        p.Push(this.Text(220, 286, 610, 25, "保存后对新启动的浮窗生效，已有浮窗保留。", 9, "696974"))
+    }
+
     SelectPage(idx, *) {
         if !IsObject(this.gui)
             return
         this.page := idx
-        titles := ["终端命令", "快捷键", "Dock 运行方式"]
-        subtitles := ["追加启动参数，留空使用默认命令。", "支持 Ctrl / Alt / Shift / Win 组合，不同功能不可使用相同快捷键。", "设置终端与总控台在 Windows 虚拟桌面中的运行方式。"]
-        files := ["commands", "hotkeys", "dock"]
+        titles := ["终端命令", "快捷键", "Dock 运行方式", "设置"]
+        subtitles := ["追加启动参数，留空使用默认命令。", "支持 Ctrl / Alt / Shift / Win 组合，不同功能不可使用相同快捷键。", "设置终端与总控台在 Windows 虚拟桌面中的运行方式。", "设置默认终端的启动方式。"]
+        files := ["commands", "hotkeys", "dock", "settings"]
         this.background.Value := this.assets "\" files[idx] ".png"
         this.title.Value := titles[idx], this.subtitle.Value := subtitles[idx]
         for i, page in this.pages
@@ -256,7 +263,7 @@ class SettingsDialog {
             selected := this.page = data.value
             this.Box(dc, 0, 0, w, h, "F4F4F6", 0)
             this.Box(dc, 0, 0, w, h, selected ? "E6E6EB" : (state & 0x11 ? "ECECF0" : "F4F4F6"), 7 * scale)
-            icons := [">_", "⌨", "▣"]
+            icons := [">_", "⌨", "▣", "⚙"]
             this.DrawText(dc, icons[data.value], 10 * scale, 0, 26 * scale, h, "696974", 0x25)
             this.DrawText(dc, data.label, 42 * scale, 0, w - 44 * scale, h, "242429")
         } else {
