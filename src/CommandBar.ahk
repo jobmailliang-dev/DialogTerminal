@@ -404,7 +404,7 @@ class CommandBar {
         g := Gui("+AlwaysOnTop -Caption +ToolWindow +Border -DPIScale +E0x08000000 +Owner" this.hwnd, Config.Name "Suggest")
         g.BackColor := Config.BarColor
         g.MarginX := 0, g.MarginY := 0
-        g.SetFont("s" Round(10 * this.scale), "Microsoft YaHei UI")
+        g.SetFont("s" Round(9 * this.scale) " norm", "Microsoft YaHei UI")
         lb := g.AddListBox("x0 y0 w100 h100", [])
         lb.OnEvent("Change", ObjBindMethod(this, "SuggestChanged"))
         lb.OnEvent("DoubleClick", ObjBindMethod(this, "SuggestDoubleClick"))
@@ -427,7 +427,7 @@ class CommandBar {
         ih := CommandBar.SM(this.suggestLbHwnd, 0x01A1, 0, 0)
         if !ih
             ih := Round(22 * this.scale)
-        rows := Min(labels.Length, 8)
+        rows := Min(labels.Length, kind = "history" ? 12 : 8)
         sw := this.w, sh := rows * ih + 4
         bar := this.Rect()
         work := Win32.MonitorAt(bar.x + bar.w // 2, bar.y + bar.h // 2)
