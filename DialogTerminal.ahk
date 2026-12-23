@@ -15,6 +15,8 @@
 #Include src\Layout.ahk
 #Include src\ScrollPanel.ahk
 #Include src\Badge.ahk
+#Include src\ClinkHistory.ahk
+#Include src\BarCompletion.ahk
 #Include src\CommandBar.ahk
 #Include src\ToolMenu.ahk
 #Include src\Tray.ahk
@@ -50,7 +52,7 @@ Numpad9::App.MenuKey(9)
 #HotIf App.BarSuggestActive()
 Up::App.BarNav(-1)
 Down::App.BarNav(1)
-#HotIf App.BarActive()
+#HotIf App.BarInputActive()
 +Enter::App.BarNewline()
 +NumpadEnter::App.BarNewline()
 Enter::App.BarEnter()

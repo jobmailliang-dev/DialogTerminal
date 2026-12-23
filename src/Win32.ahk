@@ -66,7 +66,17 @@ class Win32 {
 
     static MoveToDesktop(hwnd, desktop) {
         service := this.DesktopService(), view := 0
-        ComCall(6, service.views, "ptr", hwnd, "ptr*", &view)
+        deadline := A_TickCount + 1000
+        Loop {
+            try {
+                ComCall(6, service.views, "ptr", hwnd, "ptr*", &view)
+                break
+            } catch OSError as err {
+                if (err.Number & 0xFFFFFFFF) != 0x8002802B || !this.IsWindow(hwnd) || A_TickCount >= deadline
+                    throw err
+            }
+            Sleep 25
+        }
         try ComCall(4, service.manager, "ptr", view, "ptr", desktop.Ptr)
         finally ObjRelease(view)
     }

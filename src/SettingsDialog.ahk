@@ -16,77 +16,183 @@ class SettingsDialog {
 
     ScopeLabel(scope) => scope = "global" ? "全局" : scope = "floater" ? "浮窗显示时" : "浮窗激活时"
 
-    Build() {
-        g := Gui("-MaximizeBox -MinimizeBox", Config.Name " 设置")
-        g.SetFont("s10", "Microsoft YaHei UI")
-        nav := g.AddListBox("x12 y12 w130 h422 Choose1", ["终端命令", "快捷键", "Dock运行方式"])
-        p1 := [], p2 := [], p3 := []
-        g.SetFont("s9", "Microsoft YaHei UI")
-        p1.Push(g.AddText("x160 y14 w490", "为 Ctrl+P 中的终端工具追加启动命令/参数（留空使用默认命令）："))
-        toolEdits := Map(), y := 48
-        for t in Tools.Catalog {
-            p1.Push(g.AddText("x160 y" (y + 4) " w210", t[1] " (" t[2] ")"))
-            ed := g.AddEdit("x376 y" y " w258 h24", Settings.Get(t[2]))
-            p1.Push(ed), toolEdits[t[2]] := ed
-            y += 30
-        }
-        p1.Push(g.AddText("x160 y" (y + 10) " w490", "保存后对新启动的终端生效"))
-        p2.Push(g.AddText("x160 y14 w490", "编辑后点击保存立即生效；需包含 Ctrl/Alt/Shift/Win，例如 Ctrl+Alt+A："))
-        hkEdits := Map(), hkDefaults := Map(), y := 46
-        for h in Config.Hotkeys {
-            hkDefaults[h.id] := h.key
-            p2.Push(g.AddText("x160 y" (y + 3) " w244", h.name "（" this.ScopeLabel(h.scope) "）"))
-            ed := g.AddEdit("x410 y" y " w164 h24", Settings.HotkeyDisplay(Settings.GetKey(h.id)))
-            p2.Push(ed), hkEdits[h.id] := ed
-            btn := g.AddButton("x582 y" (y - 1) " w68 h26", "默认")
-            btn.OnEvent("Click", ObjBindMethod(this, "ResetHotkey", h.id))
-            p2.Push(btn)
-            y += 28
-        }
-        p2.Push(g.AddText("x160 y" (y + 8) " w490", "格式支持 Ctrl、Alt、Shift、Win 组合，不同功能不可使用相同快捷键"))
-        p3.Push(g.AddText("x160 y18 w490", "Dock运行方式："))
-        barDesktop := g.AddDropDownList("x160 y50 w220 Choose" (Settings.BarAllDesktops() ? 2 : 1), ["集成模式", "分离模式"])
-        p3.Push(barDesktop, g.AddText("x160 y92 w490 h90", "集成模式（默认）：终端与总控作为一个整体，按快捷键时整组跟随到当前桌面。`n分离模式：各桌面独立管理终端，总控只操作当前桌面的终端。`n保存后立即生效，已有终端保留。"))
-        for page in [p2, p3]
-            for c in page
-                c.Visible := false
-        save := g.AddButton("x466 y440 w90 h30 Default", "保存")
-        cancel := g.AddButton("x564 y440 w90 h30", "取消")
-        save.OnEvent("Click", ObjBindMethod(this, "Save"))
-        cancel.OnEvent("Click", ObjBindMethod(this, "Close"))
-        nav.OnEvent("Change", ObjBindMethod(this, "OnNavChange"))
-        g.OnEvent("Escape", ObjBindMethod(this, "Close"))
-        g.OnEvent("Close", ObjBindMethod(this, "OnClose"))
-        this.gui := g, this.nav := nav, this.pages := [p1, p2, p3], this.toolEdits := toolEdits, this.hkEdits := hkEdits, this.hkDefaults := hkDefaults, this.barDesktop := barDesktop
-        g.Show("Center w668 h480")
+    static AssetDir() {
+        if !A_IsCompiled
+            return A_ScriptDir "\assets\settings"
+        dir := A_AppData "\" Config.Name "\settings-ui"
+        DirCreate dir
+        FileInstall "assets\settings\commands.png", dir "\commands.png", true
+        FileInstall "assets\settings\hotkeys.png", dir "\hotkeys.png", true
+        FileInstall "assets\settings\dock.png", dir "\dock.png", true
+        return dir
     }
 
-    OnNavChange(*) {
+    Text(x, y, w, h, value, size := 10, color := "242429", bold := false, bg := "") {
+        this.gui.SetFont("s" size " c" color (bold ? " bold" : " norm"), "Microsoft YaHei UI")
+        return this.gui.AddText("x" x " y" y " w" w " h" h " Background" (bg = "" ? "Trans" : bg), value)
+    }
+
+    Button(x, y, w, h, label, kind, action, value := 0) {
+        this.gui.SetFont("s9 norm c242429", "Microsoft YaHei UI")
+        btn := this.gui.AddCustom("ClassButton x" x " y" y " w" w " h" h " +0x1000B -Theme", label)
+        btn.OnCommand(0, action)
+        this.buttons[btn.Hwnd] := {ctrl: btn, kind: kind, value: value, label: label, height: h}
+        return btn
+    }
+
+    Edit(x, y, w, h, value, cue := "") {
+        this.gui.SetFont("s10 c34343B norm", "Consolas")
+        ed := this.gui.AddEdit("x" x " y" y " w" w " h" h " -E0x200 -Border BackgroundF7F7F9", value)
+        if cue != ""
+            SendMessage 0x1501, 1, StrPtr(cue), ed
+        ed.OnEvent("Change", ObjBindMethod(this, "OnChange"))
+        return ed
+    }
+
+    Build() {
+        this.gdipModule := DllCall("LoadLibrary", "str", "gdiplus", "ptr")
+        startup := Buffer(A_PtrSize = 8 ? 24 : 16, 0), token := 0
+        NumPut "uint", 1, startup
+        DllCall "gdiplus\GdiplusStartup", "ptr*", &token, "ptr", startup, "ptr", 0
+        this.gdipToken := token
+        this.gui := g := Gui("-MaximizeBox -MinimizeBox", Config.Name " 设置")
+        g.BackColor := "F4F4F6"
+        g.MarginX := 0, g.MarginY := 0
+        this.assets := SettingsDialog.AssetDir(), this.page := 1
+        this.buttons := Map(), this.pages := [[], [], []], this.navButtons := []
+        this.toolEdits := Map(), this.hkEdits := Map(), this.hkDefaults := Map(), this.previews := Map()
+        this.originalTools := Map(), this.originalKeys := Map(), this.originalMode := Settings.BarAllDesktops()
+        this.mode := this.originalMode, this.ready := false
+        this.background := g.AddPicture("x0 y0 w860 h600", this.assets "\commands.png")
+        this.Text(52, 24, 130, 25, "DialogTerminal", 10, "242429", true)
+        this.Text(20, 76, 148, 20, "配置管理", 9, "777780")
+        for i, name in ["终端命令", "快捷键", "Dock 运行方式"]
+            this.navButtons.Push(this.Button(12, 108 + (i - 1) * 46, 166, 38, name, "nav", ObjBindMethod(this, "SelectPage", i), i))
+        this.Text(20, 562, 150, 23, "Esc 关闭", 9, "777780")
+        this.title := this.Text(218, 24, 618, 32, "终端命令", 18, "242429", true)
+        this.subtitle := this.Text(218, 68, 618, 26, "追加启动参数，留空使用默认命令。", 9, "696974")
+        this.BuildCommands()
+        this.BuildHotkeys()
+        this.BuildDock()
+        this.status := this.Text(218, 563, 408, 23, "无未保存的修改", 9, "777780")
+        this.cancel := this.Button(642, 558, 82, 30, "取消", "secondary", ObjBindMethod(this, "Close"))
+        this.saveButton := this.Button(736, 558, 100, 30, "保存", "primary", ObjBindMethod(this, "Save"))
+        g.OnEvent("Escape", ObjBindMethod(this, "Close"))
+        g.OnEvent("Close", ObjBindMethod(this, "Close"))
+        this.drawFn := ObjBindMethod(this, "DrawButton")
+        OnMessage(0x2B, this.drawFn)
+        this.ready := true
+        this.SelectPage(1)
+        g.Show("Center w860 h600")
+        SendMessage 0x127, 0x10001, 0, g
+        try DllCall("dwmapi\DwmSetWindowAttribute", "ptr", g.Hwnd, "uint", 33, "int*", 2, "uint", 4)
+        this.navButtons[1].Focus()
+    }
+
+    BuildCommands() {
+        p := this.pages[1]
+        for i, t in Tools.Catalog {
+            y := 116 + (i - 1) * 80
+            p.Push(this.Text(242, y + 12, 190, 24, t[1], 10, "242429", true))
+            p.Push(this.Text(242, y + 43, 190, 21, t[2], 9, "777780"))
+            value := Settings.Get(t[2])
+            ed := this.Edit(454, y + 15, 354, 23, value, "追加参数（可选）")
+            this.toolEdits[t[2]] := ed, this.originalTools[t[2]] := value
+            preview := this.Text(446, y + 47, 366, 23, "", 9, "777780")
+            this.previews[t[2]] := preview
+            p.Push(ed, preview)
+        }
+        p.Push(this.Text(220, 454, 610, 25, "参数仅对新启动的终端标签页生效。", 9, "696974"))
+        this.UpdatePreviews()
+    }
+
+    BuildHotkeys() {
+        p := this.pages[2]
+        p.Push(this.Text(238, 123, 240, 23, "功能", 9, "696974"))
+        p.Push(this.Text(486, 123, 100, 23, "作用范围", 9, "696974"))
+        p.Push(this.Text(594, 123, 156, 23, "快捷键", 9, "696974"))
+        for i, h in Config.Hotkeys {
+            y := 154 + (i - 1) * 28
+            p.Push(this.Text(238, y + 3, 238, 23, h.name, 9))
+            p.Push(this.Text(486, y + 3, 100, 22, this.ScopeLabel(h.scope), 9, "777780"))
+            value := Settings.HotkeyDisplay(Settings.GetKey(h.id))
+            ed := this.Edit(592, y + 4, 160, 21, value)
+            this.hkEdits[h.id] := ed, this.hkDefaults[h.id] := h.key, this.originalKeys[h.id] := value
+            btn := this.Button(772, y + 1, 48, 25, "默认", "reset", ObjBindMethod(this, "ResetHotkey", h.id))
+            p.Push(ed, btn)
+        }
+    }
+
+    BuildDock() {
+        p := this.pages[3]
+        this.modeControls := []
+        this.gui.SetFont("s10 norm c242429", "Microsoft YaHei UI")
+        for i, name in ["集成模式（默认）", "分离模式"] {
+            y := 134 + (i - 1) * 94
+            radio := this.gui.AddRadio("x242 y" y " w552 h25 BackgroundFFFFFF" (i = 1 ? " Group" : ""), name)
+            radio.Value := (this.mode = (i = 2))
+            radio.OnEvent("Click", ObjBindMethod(this, "SelectMode", i = 2))
+            this.modeControls.Push(radio), p.Push(radio)
+            detail := i = 1 ? "终端与总控台作为一个整体，按快捷键时整组跟随到当前桌面。" : "各桌面独立管理终端，总控台只操作当前桌面的终端。"
+            p.Push(this.Text(264, y + 34, 548, 38, detail, 9, "696974"))
+        }
+        p.Push(this.Text(220, 326, 610, 25, "保存后立即生效，已有终端保留。", 9, "696974"))
+    }
+
+    SelectPage(idx, *) {
         if !IsObject(this.gui)
             return
-        idx := this.nav.Value
+        this.page := idx
+        titles := ["终端命令", "快捷键", "Dock 运行方式"]
+        subtitles := ["追加启动参数，留空使用默认命令。", "支持 Ctrl / Alt / Shift / Win 组合，不同功能不可使用相同快捷键。", "设置终端与总控台在 Windows 虚拟桌面中的运行方式。"]
+        files := ["commands", "hotkeys", "dock"]
+        this.background.Value := this.assets "\" files[idx] ".png"
+        this.title.Value := titles[idx], this.subtitle.Value := subtitles[idx]
         for i, page in this.pages
             for c in page
                 c.Visible := (i = idx)
+        for btn in this.navButtons
+            btn.Redraw()
     }
 
-    SelectPage(idx) {
-        if !IsObject(this.gui)
-            return
-        this.nav.Value := idx
-        this.OnNavChange()
+    SelectMode(mode, *) {
+        this.mode := mode
+        for i, radio in this.modeControls
+            radio.Value := (mode = (i = 2))
+        this.OnChange()
     }
 
     ResetHotkey(id, *) {
-        if this.hkDefaults.Has(id) && this.hkEdits.Has(id)
-            this.hkEdits[id].Value := Settings.HotkeyDisplay(this.hkDefaults[id])
+        this.hkEdits[id].Value := Settings.HotkeyDisplay(this.hkDefaults[id])
+        this.OnChange()
+    }
+
+    UpdatePreviews() {
+        for cmd, ed in this.toolEdits {
+            value := Trim(ed.Value)
+            this.previews[cmd].Value := "预览  " cmd (value = "" ? "" : " " value)
+        }
+    }
+
+    OnChange(*) {
+        if !this.ready
+            return
+        this.UpdatePreviews()
+        count := this.mode != this.originalMode ? 1 : 0
+        for cmd, ed in this.toolEdits
+            count += Trim(ed.Value) != this.originalTools[cmd]
+        for id, ed in this.hkEdits
+            count += Trim(ed.Value) != this.originalKeys[id]
+        this.status.SetFont("c" (count ? "6757D5" : "777780"))
+        this.status.Value := count ? count " 项修改尚未保存" : "无未保存的修改"
     }
 
     Reject(msg, id := "") {
         this.SelectPage(2)
         if id != "" && this.hkEdits.Has(id)
-            try this.hkEdits[id].Focus()
-        MsgBox msg, Config.Name, "Icon!"
+            this.hkEdits[id].Focus()
+        this.status.SetFont("cB74242")
+        this.status.Value := msg
     }
 
     Save(*) {
@@ -95,20 +201,20 @@ class SettingsDialog {
             vals[cmd] := Trim(ed.Value)
         keys := Map(), used := Map()
         for h in Config.Hotkeys {
-            ed := this.hkEdits[h.id]
-            raw := Trim(ed.Value)
+            raw := Trim(this.hkEdits[h.id].Value)
             if raw = ""
-                return this.Reject("快捷键「" h.name "」不能为空", h.id)
+                return this.Reject("「" h.name "」的快捷键不能为空", h.id)
             key := Settings.ParseHotkey(raw)
             if key = ""
-                return this.Reject("快捷键「" h.name "」格式无效，请输入如 Ctrl+Alt+A 的组合键", h.id)
+                return this.Reject("快捷键格式无效，请输入如 Ctrl+Alt+A 的组合键", h.id)
             if used.Has(key)
-                return this.Reject("快捷键「" h.name "」与「" used[key] "」冲突：" Settings.HotkeyDisplay(key), h.id)
+                return this.Reject("「" h.name "」与「" used[key] "」快捷键重复", h.id)
             used[key] := h.name, keys[h.id] := key
         }
-        try Settings.Save(vals, keys, this.barDesktop.Value = 2)
+        try Settings.Save(vals, keys, this.mode)
         catch as e {
-            MsgBox "保存设置失败：" e.Message, Config.Name, "Icon!"
+            this.status.SetFont("cB74242")
+            this.status.Value := "保存失败：" e.Message
             return
         }
         if this.onSaved
@@ -116,14 +222,89 @@ class SettingsDialog {
         this.Close()
     }
 
-    OnClose(*) {
-        this.gui := 0, this.nav := 0, this.pages := "", this.toolEdits := "", this.hkEdits := "", this.hkDefaults := "", this.barDesktop := ""
+    DrawButton(wParam, lParam, msg, hwnd) {
+        if !IsObject(this.gui) || hwnd != this.gui.Hwnd
+            return
+        handle := NumGet(lParam, A_PtrSize = 8 ? 24 : 20, "ptr")
+        if !this.buttons.Has(handle)
+            return
+        data := this.buttons[handle], offset := A_PtrSize = 8 ? 40 : 28
+        dc := NumGet(lParam, A_PtrSize = 8 ? 32 : 24, "ptr")
+        w := NumGet(lParam, offset + 8, "int"), h := NumGet(lParam, offset + 12, "int")
+        state := NumGet(lParam, 16, "uint"), scale := h / data.height
+        saved := DllCall("gdi32\SaveDC", "ptr", dc, "int")
+        graphics := 0
+        DllCall "gdiplus\GdipCreateFromHDC", "ptr", dc, "ptr*", &graphics
+        DllCall "gdiplus\GdipSetSmoothingMode", "ptr", graphics, "int", 4
+        this.graphics := graphics
+        DllCall("gdi32\SetBkMode", "ptr", dc, "int", 1)
+        font := SendMessage(0x31, 0, 0, data.ctrl)
+        DllCall("gdi32\SelectObject", "ptr", dc, "ptr", font)
+        if data.kind = "nav" {
+            selected := this.page = data.value
+            this.Box(dc, 0, 0, w, h, "F4F4F6", 0)
+            this.Box(dc, 0, 0, w, h, selected ? "E6E6EB" : (state & 0x11 ? "ECECF0" : "F4F4F6"), 7 * scale)
+            icons := [">_", "⌨", "▣"]
+            this.DrawText(dc, icons[data.value], 10 * scale, 0, 26 * scale, h, "696974", 0x25)
+            this.DrawText(dc, data.label, 42 * scale, 0, w - 44 * scale, h, "242429")
+        } else {
+            primary := data.kind = "primary", reset := data.kind = "reset"
+            fill := primary ? (state & 1 ? "5343B8" : "6757D5") : (state & 0x11 ? "E9E9EF" : (reset ? "FFFFFF" : "E6E6EB"))
+            this.Box(dc, 0, 0, w, h, reset ? "FFFFFF" : "F4F4F6", 0)
+            this.Box(dc, 0, 0, w, h, fill, 6 * scale)
+            this.DrawText(dc, data.label, 0, 0, w, h, primary ? "FFFFFF" : (reset ? "777780" : "34343B"), 0x25)
+        }
+        if (state & 0x10) && !(state & 0x200) {
+            this.Box(dc, 12 * scale, h - 4 * scale, w - 24 * scale, scale, data.kind = "primary" ? "D9D2FF" : "A9A2C9", scale)
+        }
+        DllCall "gdiplus\GdipDeleteGraphics", "ptr", graphics
+        DllCall("gdi32\RestoreDC", "ptr", dc, "int", saved)
+        return true
+    }
+
+    Box(dc, x, y, w, h, color, radius) {
+        brush := 0
+        DllCall "gdiplus\GdipCreateSolidFill", "uint", 0xFF000000 | Integer("0x" color), "ptr*", &brush
+        if radius {
+            path := 0, d := Min(radius * 2, w, h)
+            DllCall "gdiplus\GdipCreatePath", "int", 0, "ptr*", &path
+            for arc in [[x, y, 180], [x + w - d, y, 270], [x + w - d, y + h - d, 0], [x, y + h - d, 90]]
+                DllCall "gdiplus\GdipAddPathArc", "ptr", path, "float", arc[1], "float", arc[2], "float", d, "float", d, "float", arc[3], "float", 90
+            DllCall "gdiplus\GdipClosePathFigure", "ptr", path
+            DllCall "gdiplus\GdipFillPath", "ptr", this.graphics, "ptr", brush, "ptr", path
+            DllCall "gdiplus\GdipDeletePath", "ptr", path
+        } else {
+            rect := Buffer(16)
+            NumPut "int", Round(x), "int", Round(y), "int", Round(x + w), "int", Round(y + h), rect
+            solid := DllCall("gdi32\CreateSolidBrush", "uint", this.Color(color), "ptr")
+            DllCall "user32\FillRect", "ptr", dc, "ptr", rect, "ptr", solid
+            DllCall "gdi32\DeleteObject", "ptr", solid
+        }
+        DllCall "gdiplus\GdipDeleteBrush", "ptr", brush
+    }
+
+    DrawText(dc, value, x, y, w, h, color, flags := 0x24) {
+        rect := Buffer(16)
+        NumPut("int", Round(x), "int", Round(y), "int", Round(x + w), "int", Round(y + h), rect)
+        DllCall("gdi32\SetTextColor", "ptr", dc, "uint", this.Color(color))
+        DllCall("user32\DrawTextW", "ptr", dc, "str", value, "int", -1, "ptr", rect, "uint", flags | 0x800)
+    }
+
+    Color(hex) {
+        rgb := Integer("0x" hex)
+        return ((rgb & 255) << 16) | (rgb & 0xFF00) | (rgb >> 16)
     }
 
     Close(*) {
+        if !IsObject(this.gui)
+            return
         g := this.gui
-        this.OnClose()
-        if IsObject(g)
-            try g.Destroy()
+        this.ready := false
+        OnMessage(0x2B, this.drawFn, 0)
+        g.Destroy()
+        DllCall "gdiplus\GdiplusShutdown", "ptr", this.gdipToken
+        DllCall "FreeLibrary", "ptr", this.gdipModule
+        this.gui := 0, this.buttons := Map(), this.pages := [], this.navButtons := []
+        this.toolEdits := Map(), this.hkEdits := Map(), this.previews := Map()
     }
 }

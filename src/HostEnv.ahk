@@ -32,8 +32,13 @@ class HostEnv {
     static HasClink() {
         for root in ["HKCU", "HKLM"] {
             try {
-                if InStr(StrLower(RegRead(root "\Software\Microsoft\Command Processor", "AutoRun", "")), "clink")
-                    return true
+                autorun := RegRead(root "\Software\Microsoft\Command Processor", "AutoRun", "")
+                if RegExMatch(autorun, 'i)"([^"]*[/\\]clink(?:_x(?:64|86))?\.(?:bat|exe))"', &m) {
+                    path := Buffer(65536, 0)
+                    DllCall("ExpandEnvironmentStringsW", "wstr", m[1], "ptr", path, "uint", 32768)
+                    if FileExist(StrGet(path))
+                        return true
+                }
             }
         }
         for dir in [EnvGet("ProgramFiles(x86)"), EnvGet("ProgramFiles"), EnvGet("LOCALAPPDATA")]

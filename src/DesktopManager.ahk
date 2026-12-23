@@ -12,6 +12,9 @@ class DesktopManager {
             this.hkActions[h.id] := ObjBindMethod(this, "HotkeyAction", h.id)
         this.tray := Tray(this)
         HostEnv.Sanitize()
+        this.desktopId := "", this.desktopFn := ObjBindMethod(this, "RefreshDesktop")
+        this.RefreshDesktop()
+        SetTimer this.desktopFn, Config.WatchInterval
     }
 
     Start(*) {
@@ -22,10 +25,13 @@ class DesktopManager {
         this.tray.Build()
     }
 
+    RefreshDesktop(*) {
+        try this.desktopId := Win32.DesktopId(Win32.CurrentDesktop())
+    }
+
     FindCurrentGroup() {
-        id := Win32.DesktopId(Win32.CurrentDesktop())
         for group in this.groups
-            if group.desktopId = id
+            if group.desktopId = this.desktopId
                 return group
         return 0
     }
@@ -63,20 +69,21 @@ class DesktopManager {
 
     FloaterShown(*) {
         group := this.CurrentGroup()
-        return group && group.FloaterShown() && group.desktopId = Win32.DesktopId(Win32.CurrentDesktop())
+        return group && group.FloaterShown() && group.desktopId = this.desktopId
     }
 
     FloaterActive(*) {
         group := this.CurrentGroup()
-        return group && group.FloaterActive()
+        return group && group.FloaterActive() && group.desktopId = this.desktopId
     }
 
     OpenFloater(*) => this.HotkeyAction("Toggle")
 
     HotkeyAction(id, *) {
+        this.RefreshDesktop()
         group := this.CurrentGroup(id = "Toggle")
         if group {
-            if id != "Toggle" && group.desktopId != Win32.DesktopId(Win32.CurrentDesktop())
+            if id != "Toggle" && group.desktopId != this.desktopId
                 return
             this.lastGroup := group
             group.HotkeyAction(id)
@@ -84,6 +91,7 @@ class DesktopManager {
     }
 
     ApplySettings(*) {
+        this.RefreshDesktop()
         if this.allDesktops != Settings.BarAllDesktops() {
             this.allDesktops := Settings.BarAllDesktops()
             this.singleGroup := 0
@@ -139,6 +147,7 @@ class DesktopManager {
     }
 
     Shutdown(*) {
+        SetTimer this.desktopFn, 0
         for group in this.groups
             group.Shutdown()
     }

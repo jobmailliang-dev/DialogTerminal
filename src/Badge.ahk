@@ -13,10 +13,17 @@ class Badge {
 
     SetText(text) {
         this.text := text
-        units := 0
-        Loop StrLen(text)
-            units += Ord(SubStr(text, A_Index, 1)) > 0x7F ? 12 : 7
-        this.w := Max(this.h, Round((units + 8) * this.s))
+        dc := DllCall("GetDC", "ptr", this.label.Hwnd, "ptr")
+        font := SendMessage(0x31, 0, 0, this.label.Hwnd)
+        oldFont := DllCall("SelectObject", "ptr", dc, "ptr", font, "ptr")
+        try {
+            size := Buffer(8)
+            DllCall("GetTextExtentPoint32W", "ptr", dc, "str", text, "int", StrLen(text), "ptr", size)
+            this.w := Max(this.h, NumGet(size, 0, "int") + Round(8 * this.s))
+        } finally {
+            DllCall("SelectObject", "ptr", dc, "ptr", oldFont)
+            DllCall("ReleaseDC", "ptr", this.label.Hwnd, "ptr", dc)
+        }
         this.label.Move(0, 0, this.w, this.h)
         this.label.Value := text
         if this.Alive() {

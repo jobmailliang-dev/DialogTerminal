@@ -219,11 +219,15 @@ class DialogTerminal {
     }
 
     OnSuggestChange(idx) {
+        if this.bar.completion.IsList()
+            return
         if idx && idx <= this.suggestItems.Length
             this.PreviewFloater(this.suggestItems[idx])
     }
 
     OnSuggestPick(idx) {
+        if this.bar.completion.IsList()
+            return this.bar.completion.Accept(idx)
         this.ConfirmSuggest(idx)
     }
 
@@ -245,8 +249,10 @@ class DialogTerminal {
     }
 
     BarSuggestActive() {
-        return this.BarActive() && this.bar.SuggestActive()
+        return this.BarInputActive() && this.bar.SuggestActive()
     }
+
+    BarInputActive() => this.BarActive() && !this.bar.completion.composing
 
     BarNewline(*) {
         if this.bar
@@ -275,6 +281,8 @@ class DialogTerminal {
     }
 
     BarEsc(*) {
+        if this.bar && (this.bar.completion.ghost != "" || this.bar.completion.IsList())
+            return this.bar.completion.Hide(true)
         if !this.bar || !this.bar.SuggestActive()
             return
         this.bar.HideSuggest(), this.suggestItems := []
@@ -284,6 +292,7 @@ class DialogTerminal {
     BarEnter(*) {
         if !this.bar
             return
+        this.bar.completion.Hide(true)
         if this.bar.SuggestActive()
             return this.ConfirmSuggest(this.bar.SuggestIndex())
         text := this.bar.GetText()

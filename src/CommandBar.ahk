@@ -4,7 +4,7 @@
 class CommandBar {
     __New(s) {
         this.scale := s, this.handlers := [], this.hwnd := 0, this.x := "", this.y := ""
-        this.focused := false, this.updating := false, this.suggestOpen := false, this.suggestLabels := [], this.suggestIdx := 0
+        this.focused := false, this.updating := false, this.suggestOpen := false, this.suggestLabels := [], this.suggestIdx := 0, this.suggestKind := ""
         this.changeFn := "", this.suggestChangeFn := "", this.suggestPickFn := "", this.suggestGui := "", this.suggestLb := "", this.suggestLbHwnd := 0, this.oldProc := 0, this.parentCb := 0, this.editOldProc := 0, this.editCb := 0, this.swallowBack := false, this.hadAt := false, this.lastText := "", this.resizeFn := ""
         this.w := Round(Config.BarWidth * s), this.lines := 1
         this.padTop := Round(10 * s), this.padBottom := Round(8 * s), this.footGap := Round(4 * s), this.footerH := Round(16 * s)
@@ -24,6 +24,12 @@ class CommandBar {
         corner := Buffer(4), NumPut("int", 2, corner)
         DllCall("dwmapi\DwmSetWindowAttribute", "ptr", this.hwnd, "uint", 33, "ptr", corner, "uint", 4)
         this.editHwnd := this.CreateRichEdit(g.Hwnd, this.ex, this.padTop, this.ew, this.lineH)
+        ole := Buffer(A_PtrSize, 0)
+        this.textDoc := 0
+        if CommandBar.SM(this.editHwnd, 0x043C, 0, ole.Ptr) {
+            try this.textDoc := ComObjQuery(NumGet(ole, "ptr"), "{8CC497C0-A1DF-11CE-8098-00AA0047BE5D}")
+            ObjRelease(NumGet(ole, "ptr"))
+        }
         g.SetFont("s" Round(10.5 * s), "Microsoft YaHei UI")
         this.placeholder := g.AddText("x" this.ex " y" this.padTop " w" this.ew " h" this.lineH " 0x200 0x100 c" Config.BarMuted, "向浮窗发送消息或命令，输入 @ 选择浮窗…")
         this.placeholder.OnEvent("Click", (*) => this.Focus())
@@ -41,6 +47,7 @@ class CommandBar {
         this.EnsureSuggest()
         this.Highlight()
         this.SyncPlaceholder()
+        this.completion := BarCompletion(this)
         this.placeFn := ObjBindMethod(this, "Place")
         this.Place()
         SetTimer this.placeFn, 1500
@@ -62,6 +69,7 @@ class CommandBar {
         hwnd := DllCall("CreateWindowExW", "uint", 0, "wstr", "RICHEDIT50W", "wstr", "", "uint", style
             , "int", x, "int", y, "int", w, "int", h, "ptr", parent, "ptr", 0, "ptr", hMod, "ptr", 0, "ptr")
         CommandBar.SM(hwnd, 0x045A, 1, 0)
+        CommandBar.SM(hwnd, 0x0445, 0, 0x00000001)
         CommandBar.SM(hwnd, 0x0443, 0, this.cBg)
         CommandBar.SM(hwnd, 0x00C5, 2000, 0)
         CommandBar.SM(hwnd, 0x00D3, 3, 0)
@@ -69,6 +77,8 @@ class CommandBar {
     }
 
     EditMessage(hwnd, msg, wParam, lParam) {
+        if this.HasOwnProp("completion") && this.completion.Message(msg, wParam)
+            return 0
         if msg = 0x0100 {
             this.swallowBack := false
             if wParam = 0x08 && (DllCall("GetAsyncKeyState", "int", 0x11, "short") & 0x8000) {
@@ -80,7 +90,18 @@ class CommandBar {
             this.swallowBack := false
             return 0
         }
-        return DllCall("CallWindowProcW", "ptr", this.editOldProc, "ptr", hwnd, "uint", msg, "ptr", wParam, "ptr", lParam, "ptr")
+        result := DllCall("CallWindowProcW", "ptr", this.editOldProc, "ptr", hwnd, "uint", msg, "ptr", wParam, "ptr", lParam, "ptr")
+        if this.HasOwnProp("completion") {
+            if msg = 0x0087 && wParam = 9 && this.completion.WantsTab()
+                result |= 2
+            else if msg = 0x000F
+                this.completion.Draw()
+            else if msg = 0x010E
+                this.OnChange()
+            else if msg = 0x0101 || msg = 0x0202
+                this.completion.Schedule()
+        }
+        return result
     }
 
     static CharKind(text, pos) {
@@ -157,16 +178,21 @@ class CommandBar {
         this.focused := true
         this.SyncPlaceholder()
         this.Invalidate()
+        if this.HasOwnProp("completion")
+            this.completion.Schedule(true)
     }
 
     OnLoseFocus(*) {
         this.focused := false
+        this.completion.Hide()
         this.HideSuggest()
         this.SyncPlaceholder()
         this.Invalidate()
     }
 
     OnChange() {
+        if this.HasOwnProp("completion") && this.completion.composing
+            return
         text := this.GetText()
         if text = this.lastText
             return
@@ -181,6 +207,7 @@ class CommandBar {
         this.SyncPlaceholder()
         if this.changeFn
             this.changeFn.Call(text)
+        this.completion.Schedule(true)
     }
 
     AdjustHeight() {
@@ -197,7 +224,7 @@ class CommandBar {
         this.Place()
         this.Invalidate()
         if this.suggestOpen
-            this.ShowSuggest(this.suggestLabels, this.suggestIdx)
+            this.ShowSuggest(this.suggestLabels, this.suggestIdx, this.suggestKind)
         if this.resizeFn
             this.resizeFn.Call()
     }
@@ -212,6 +239,12 @@ class CommandBar {
         CommandBar.SM(this.editHwnd, 0x00C2, 1, buf.Ptr)
         this.updating := false
         this.OnChange()
+    }
+
+    ReplaceSelection(text) {
+        buf := Buffer((StrLen(text) + 1) * 2, 0)
+        StrPut(text, buf)
+        CommandBar.SM(this.editHwnd, 0x00C2, 1, buf.Ptr)
     }
 
     OnResize(fn) {
@@ -265,6 +298,8 @@ class CommandBar {
         hwnd := this.editHwnd
         if !hwnd || !Win32.IsWindow(hwnd)
             return
+        if this.textDoc
+            ComCall(22, this.textDoc, "int", -9999995, "ptr", 0)
         text := this.GetText()
         CommandBar.SM(hwnd, 0x000B, 0, 0)
         sel := Buffer(8, 0)
@@ -293,6 +328,8 @@ class CommandBar {
         CommandBar.SM(hwnd, 0x0437, 0, sel.Ptr)
         CommandBar.SM(hwnd, 0x000B, 1, 0)
         DllCall("InvalidateRect", "ptr", hwnd, "ptr", 0, "int", 1)
+        if this.textDoc
+            ComCall(22, this.textDoc, "int", -9999994, "ptr", 0)
     }
 
     SyncPlaceholder(*) {
@@ -343,7 +380,8 @@ class CommandBar {
         lr := Buffer(16, 0)
         NumPut("int", this.ex, "int", fy, "int", NumGet(rr, 0, "int") - Round(8 * this.scale), "int", fy + this.footerH, lr)
         DllCall("SetTextColor", "ptr", hdc, "uint", this.suggestOpen ? this.cAccent : this.cMuted)
-        left := this.suggestOpen ? "↑↓ 选择   Enter 确认   Esc 取消" : "Enter 发送   Shift+Enter 换行"
+        left := this.suggestOpen ? (this.suggestKind = "history" ? "↑↓ 选择   Tab 回填   Esc 取消" : "↑↓ 选择   Enter 确认   Esc 取消")
+            : (this.completion.ghost != "" ? "→ 接受提示   Tab 候选   Enter 发送" : "Enter 发送   Shift+Enter 换行")
         DllCall("DrawTextW", "ptr", hdc, "wstr", left, "int", -1, "ptr", lr.Ptr, "uint", 0x24)
         DllCall("SelectObject", "ptr", hdc, "ptr", oldFont, "ptr")
         DllCall("EndPaint", "ptr", hwnd, "ptr", ps)
@@ -373,7 +411,7 @@ class CommandBar {
         this.suggestGui := g, this.suggestLb := lb, this.suggestLbHwnd := lb.Hwnd
     }
 
-    ShowSuggest(labels, idx) {
+    ShowSuggest(labels, idx, kind := "floater") {
         if !labels.Length {
             this.HideSuggest()
             return
@@ -385,7 +423,7 @@ class CommandBar {
         lb.Add(labels)
         idx := Max(1, Min(idx, labels.Length))
         lb.Value := idx
-        this.suggestLabels := labels, this.suggestIdx := idx
+        this.suggestLabels := labels, this.suggestIdx := idx, this.suggestKind := kind
         ih := CommandBar.SM(this.suggestLbHwnd, 0x01A1, 0, 0)
         if !ih
             ih := Round(22 * this.scale)
@@ -458,7 +496,7 @@ class CommandBar {
             try this.suggestGui.Hide()
         if this.suggestOpen
             this.Invalidate()
-        this.suggestOpen := false, this.suggestLabels := [], this.suggestIdx := 0
+        this.suggestOpen := false, this.suggestLabels := [], this.suggestIdx := 0, this.suggestKind := ""
     }
 
     SetDesktopOwner(hwnd := 0) {
@@ -479,6 +517,7 @@ class CommandBar {
 
     Hide() {
         this.focused := false
+        this.completion.Hide()
         this.HideSuggest()
         this.SyncPlaceholder()
         if IsObject(this.gui) && this.hwnd
@@ -546,7 +585,9 @@ class CommandBar {
 
     Destroy() {
         try SetTimer this.placeFn, 0
+        this.completion.Destroy()
         this.HideSuggest()
+        this.textDoc := 0
         for m in [0x000F, 0x0133, 0x0138]
             OnMessage(m, m = 0x000F ? this.onPaint : this.onColor, 0)
         if this.editOldProc {
