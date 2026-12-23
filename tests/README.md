@@ -4,4 +4,4 @@
 
 使用 AutoHotkey v2 运行 `Completion.test.ahk`。用例覆盖 Clink 历史读取、会话增量、UTF-8、删除记录、匹配顺序、原生编辑消息、撤销、中文组合输入、候选回填、Enter 发送和无 Clink 的兼容行为。命令发送使用替身，不执行终端命令；结果同时写入控制台和 `Completion.test.log`，执行完自动退出。
 
-`Completion.preview.ahk` 是独立界面用例，使用固定历史，输入内容不会执行。默认预填 `git ch`，可按 `Tab` 展开清单，或使用 `--list` 参数启动时展示清单；用方向键选择后，`Enter` / `Tab` 回填，再次 `Enter` 走命令发送替身。每次验证重新启动，完成后关闭，30 秒后也会自动退出。
+`Completion.preview.ahk` 是独立界面用例，使用固定历史，无需安装 Clink，输入内容不会执行。默认预填 `git ch`，可按 `Tab` 展开清单，或使用 `--list` 参数启动时展示清单；用方向键选择后，`Enter` / `Tab` 回填，再次 `Enter` 走命令发送替身。每次验证重新启动，完成后关闭，30 秒后也会自动退出。

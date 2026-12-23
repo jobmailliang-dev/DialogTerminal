@@ -4,7 +4,10 @@
 
 OnError(PreviewError)
 Config.Name := "DialogTerminal 补全用例"
+previewHasClink := HostEnv.GetOwnPropDesc("HasClink")
+HostEnv.DefineProp("HasClink", {Call: (*) => true})
 global DemoBar := CommandBar(A_ScreenDPI / 96)
+HostEnv.DefineProp("HasClink", previewHasClink)
 global DemoHost := CompletionHost(DemoBar)
 DemoBar.gui.Opt("-ToolWindow +Caption +E0x40000")
 SetTimer DemoBar.completion.refreshFn, 0
