@@ -97,6 +97,7 @@ class DialogTerminal {
                     break
                 Sleep 10
             }
+            Win32.TopMost(la.hwnd)
             if item.badge
                 item.badge.Show()
         } finally DetectHiddenWindows oldDHW
@@ -538,6 +539,8 @@ class DialogTerminal {
         }
         for item in this.floaters {
             if item.hwnd = fg {
+                if item != this.lastFloater
+                    Win32.TopMost(item.hwnd)
                 this.lastFloater := item, this.sawFloater := true, this.barReturn := false
                 this.bar.Raise()
                 this.SyncPositions()
@@ -859,6 +862,7 @@ class DialogTerminal {
         if Win32.Fg() = hwnd {
             this.lastFloater := item
             this.barReturn := false
+            Win32.TopMost(hwnd)
         }
         this.bar.Raise()
     }
@@ -942,8 +946,10 @@ class DialogTerminal {
         }
         if !okBar {
             try WinActivate "ahk_id " target.hwnd
-            if Win32.Fg() = target.hwnd
+            if Win32.Fg() = target.hwnd {
                 this.sawFloater := true, this.barReturn := false
+                Win32.TopMost(target.hwnd)
+            }
         }
         this.bar.Raise()
         SetTimer this.watchFn, Config.WatchInterval
