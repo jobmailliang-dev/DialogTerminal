@@ -315,8 +315,14 @@ class DialogTerminal {
             this.FocusFloater(item)
             return this.RevealFloater(item)
         }
-        if !this.FindTokenFloater(text)
+        if !this.FindTokenFloater(text) {
+            if this.floaters.Length = 1 && Win32.IsWindow(this.floaters[1].hwnd) {
+                if this.SendToShell(this.floaters[1], Trim(text, " `t`r`n"))
+                    this.ClearSent(text)
+                return
+            }
             return this.bar.Submit()
+        }
         if parsed := this.ParseTokenCommand(text)
             if this.SendToShell(parsed.item, parsed.cmd)
                 this.ClearSent(text)

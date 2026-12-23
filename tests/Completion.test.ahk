@@ -196,6 +196,19 @@ RunChecks() {
         Assert(host.sent = "git ch", "Escape restores normal Enter sending")
         host.sent := ""
         bar.Register(".*", (text, *) => host.sent := text)
+        SetInput(bar, "echo default")
+        host.BarEnter()
+        Assert(host.sent = "echo default" && bar.GetText() = "", "a sole terminal receives untargeted input and clears it on success")
+        host.sendOk := false
+        SetInput(bar, "echo retry")
+        host.BarEnter()
+        Assert(bar.GetText() = "echo retry", "a failed default send keeps its input")
+        host.sendOk := true
+        host.floaters.Push({hwnd: bar.hwnd, id: 2, name: ""})
+        SetInput(bar, "extension command")
+        host.BarEnter()
+        Assert(host.sent = "extension command" && bar.GetText() = "extension command", "multiple terminals leave untargeted input to registered handlers")
+        host.floaters.Pop(), host.sent := ""
         SetInput(bar, "git ch")
         bar.completion.Open()
         host.BarNav(1)
