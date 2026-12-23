@@ -105,7 +105,7 @@ class SettingsDialog {
         p.Push(this.Text(220, 454, 610, 25, "参数仅对新启动的终端标签页生效。", 9, "696974"))
         p.Push(this.Text(242, 492, 300, 24, "默认终端配置", 10, "242429", true))
         this.gui.SetFont("s9 norm c242429", "Microsoft YaHei UI")
-        cmdCheck := this.gui.AddCheckBox("x242 y526 w230 h24 BackgroundTrans", "使用windows命令行")
+        cmdCheck := this.gui.AddCheckBox("x242 y526 w230 h24 BackgroundFFFFFF", "使用windows命令行")
         cmdCheck.Value := this.useCmd
         cmdCheck.OnEvent("Click", ObjBindMethod(this, "ToggleUseCmd"))
         p.Push(cmdCheck, this.Text(466, 528, 360, 23, "勾选后新启动的浮窗使用 cmd.exe 窗口", 9, "696974"))
