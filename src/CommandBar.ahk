@@ -430,7 +430,8 @@ class CommandBar {
         rows := Min(labels.Length, 8)
         sw := this.w, sh := rows * ih + 4
         bar := this.Rect()
-        y := Max(0, bar.y - sh - Round(4 * this.scale))
+        work := Win32.MonitorAt(bar.x + bar.w // 2, bar.y + bar.h // 2)
+        y := Max(work.top, bar.y - sh - Round(4 * this.scale))
         this.suggestGui.Show("NoActivate x" bar.x " y" y " w" sw " h" sh)
         lb.Move(0, 0, sw, sh)
         this.updating := false
