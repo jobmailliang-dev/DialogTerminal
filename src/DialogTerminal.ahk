@@ -12,7 +12,8 @@ class DialogTerminal {
         this.watchFn := ObjBindMethod(this, "WatchFloaters")
         this.pruneFn := ObjBindMethod(this, "CheckFloaters")
         this.scroll := ScrollPanel(ObjBindMethod(this, "LayoutFloaters"))
-        this.menu := ToolMenu(ObjBindMethod(this, "OnMenuPick"), ObjBindMethod(this, "OnMenuChecked"), ObjBindMethod(this, "FocusFloater"), ObjBindMethod(this, "OnMenuStatus"), ObjBindMethod(this, "OnMenuRename"))
+        this.menu := ToolMenu(ObjBindMethod(this, "OnMenuPick"), ObjBindMethod(this, "OnMenuChecked"), ObjBindMethod(this, "RestoreMenuFocus"), ObjBindMethod(this, "OnMenuStatus"), ObjBindMethod(this, "OnMenuRename"))
+        this.menuFromBar := false
         this.bar := 0
     }
 
@@ -425,6 +426,8 @@ class DialogTerminal {
     OnMenuRename(item) {
         if !item
             return
+        fromBar := this.menuFromBar
+        this.menuFromBar := false
         SetTimer this.watchFn, 0
         for it in this.floaters
             try WinSetAlwaysOnTop false, "ahk_id " it.hwnd
@@ -450,7 +453,10 @@ class DialogTerminal {
             if this.FloaterShown()
                 SetTimer this.watchFn, Config.WatchInterval
         }
-        try this.FocusFloater(item)
+        if fromBar
+            this.bar.Refocus()
+        else
+            try this.FocusFloater(item)
         for it in this.floaters
             if it.badge
                 try it.badge.Raise()
@@ -502,15 +508,30 @@ class DialogTerminal {
         }
         if !this.FloaterShown()
             return
-        item := this.ActiveFloater()
+        item := this.BarActive() ? this.FindTokenFloater(this.bar.GetText()) : 0
+        if !item
+            item := this.ActiveFloater()
         if !item
             return
         Terminals.Sync(item)
+        this.menuFromBar := this.BarActive()
         this.menu.Show(item, Tools.Available(), this.scale)
     }
 
+    RestoreMenuFocus(item) {
+        if this.menuFromBar
+            this.bar.Refocus()
+        else
+            this.FocusFloater(item)
+    }
+
     OnMenuPick(tool, item, *) {
+        fromBar := this.menuFromBar
         Terminals.LaunchTool(item, tool)
+        if fromBar {
+            this.bar.Refocus()
+            this.menuFromBar := false
+        }
     }
 
     OnMenuChecked(item, tool) {
