@@ -135,7 +135,7 @@ class Win32 {
     }
 
     static TopMost(hwnd) {
-        return DllCall("SetWindowPos", "ptr", hwnd, "ptr", -1, "int", 0, "int", 0, "int", 0, "int", 0, "uint", 0x13)
+        return DllCall("SetWindowPos", "ptr", hwnd, "ptr", -1, "int", 0, "int", 0, "int", 0, "int", 0, "uint", 0x213)
     }
 
     static Close(hwnd) {
