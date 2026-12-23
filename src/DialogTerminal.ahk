@@ -318,20 +318,28 @@ class DialogTerminal {
         if !this.FindTokenFloater(text)
             return this.bar.Submit()
         if parsed := this.ParseTokenCommand(text)
-            this.SendToShell(parsed.item, parsed.cmd)
+            if this.SendToShell(parsed.item, parsed.cmd)
+                this.ClearSent(text)
+    }
+
+    ClearSent(text) {
+        if !(this.bar.GetText() == text)
+            return
+        prefix := ""
+        if RegExMatch(Trim(text, " `t`r`n"), "^(@([^\s@]+)\s+)", &m) && this.FindFloater(m[2])
+            prefix := m[1]
+        this.bar.SetText(prefix)
     }
 
     SendToShell(item, cmd) {
         if !Win32.IsWindow(item.hwnd)
-            return
+            return false
         if this.floatersHidden
             this.ShowFloaters()
         this.PreviewFloater(item)
-        if Win32.ClassName(item.hwnd) = "ConsoleWindowClass" {
-            this.SendToConsole(item.hwnd, cmd)
-            return
-        }
-        old := ClipboardAll()
+        if Win32.ClassName(item.hwnd) = "ConsoleWindowClass"
+            return this.SendToConsole(item.hwnd, cmd)
+        old := ClipboardAll(), ok := false
         try {
             A_Clipboard := cmd
             this.FocusFloater(item)
@@ -341,32 +349,36 @@ class DialogTerminal {
                 Sleep 120
                 Send "{Enter}"
                 Sleep 60
+                ok := true
             }
         } finally {
             try A_Clipboard := old
             this.bar.Refocus()
         }
+        return ok
     }
 
     SendToConsole(hwnd, cmd) {
         if !hwnd || !Win32.IsWindow(hwnd)
-            return
+            return false
+        ok := 1
         for ch in StrSplit(cmd) {
             code := Ord(ch)
             if code = 0x0D
                 continue
             if code = 0x0A {
-                DllCall("PostMessageW", "ptr", hwnd, "uint", 0x0102, "ptr", 13, "ptr", 1)
+                ok := DllCall("PostMessageW", "ptr", hwnd, "uint", 0x0102, "ptr", 13, "ptr", 1) && ok
             } else if code > 0xFFFF {
                 code -= 0x10000
-                DllCall("PostMessageW", "ptr", hwnd, "uint", 0x0102, "ptr", 0xD800 + (code >> 10), "ptr", 1)
-                DllCall("PostMessageW", "ptr", hwnd, "uint", 0x0102, "ptr", 0xDC00 + (code & 0x3FF), "ptr", 1)
+                ok := DllCall("PostMessageW", "ptr", hwnd, "uint", 0x0102, "ptr", 0xD800 + (code >> 10), "ptr", 1) && ok
+                ok := DllCall("PostMessageW", "ptr", hwnd, "uint", 0x0102, "ptr", 0xDC00 + (code & 0x3FF), "ptr", 1) && ok
             } else
-                DllCall("PostMessageW", "ptr", hwnd, "uint", 0x0102, "ptr", code, "ptr", 1)
+                ok := DllCall("PostMessageW", "ptr", hwnd, "uint", 0x0102, "ptr", code, "ptr", 1) && ok
         }
         Sleep 40
-        DllCall("PostMessageW", "ptr", hwnd, "uint", 0x0102, "ptr", 13, "ptr", 1)
+        ok := DllCall("PostMessageW", "ptr", hwnd, "uint", 0x0102, "ptr", 13, "ptr", 1) && ok
         Sleep 40
+        return ok
     }
 
     PreviewFloater(item) {

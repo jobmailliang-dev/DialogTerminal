@@ -21,11 +21,15 @@ class CompletionHost extends DialogTerminal {
     __New(bar) {
         this.bar := bar, this.target := {hwnd: bar.hwnd, id: 1, name: ""}, this.sent := ""
         this.floaters := [this.target], this.floatersHidden := false
+        this.sendOk := true, this.afterSend := 0
     }
     FindFloater(label) => label = "1" ? this.target : 0
     FindTokenFloater(text) => InStr(text, "@1 ") = 1 ? this.target : 0
     SendToShell(item, cmd) {
         this.sent := cmd
+        if this.afterSend
+            this.afterSend.Call()
+        return this.sendOk
     }
     FloaterShown() => true
     PreviewFloater(item) {
@@ -166,11 +170,19 @@ RunChecks() {
         host.BarEnter()
         Assert(host.sent = "" && bar.GetText() = "@1 git checkout topic" && !bar.SuggestActive(), "Enter fills the selected candidate without executing it")
         host.BarEnter()
-        Assert(host.sent = "git checkout topic", "a second Enter sends the completed command")
+        Assert(host.sent = "git checkout topic" && bar.GetText() = "@1 ", "a second Enter sends the command and retains only its target")
         host.sent := ""
         SetInput(bar, "@1 git ch")
         host.BarEnter()
-        Assert(host.sent = "git ch" && bar.GetText() = "@1 git ch", "inline hints alone do not change Enter sending")
+        Assert(host.sent = "git ch" && bar.GetText() = "@1 ", "inline hints do not alter the sent command")
+        host.sendOk := false
+        SetInput(bar, "@1 git ch")
+        host.BarEnter()
+        Assert(bar.GetText() = "@1 git ch", "failed sends retain the command for retry")
+        host.sendOk := true, host.afterSend := (*) => bar.SetText("@1 next command")
+        host.BarEnter()
+        Assert(bar.GetText() = "@1 next command", "input changed during sending survives cleanup")
+        host.afterSend := 0
         host.sent := ""
         SetInput(bar, "@1 checkout")
         bar.completion.Open()
@@ -219,6 +231,7 @@ RunChecks() {
         TestLog("All completion checks passed.")
     } catch as err {
         TestLog("FAIL " err.Message " at " err.File " line " err.Line)
+        TestLog("Modifiers: Shift=" GetKeyState("Shift", "P") " Ctrl=" GetKeyState("Ctrl", "P") " Alt=" GetKeyState("Alt", "P"))
         ExitApp 1
     } finally {
         if bar
