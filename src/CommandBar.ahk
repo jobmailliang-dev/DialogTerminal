@@ -380,7 +380,7 @@ class CommandBar {
         lr := Buffer(16, 0)
         NumPut("int", this.ex, "int", fy, "int", NumGet(rr, 0, "int") - Round(8 * this.scale), "int", fy + this.footerH, lr)
         DllCall("SetTextColor", "ptr", hdc, "uint", this.suggestOpen ? this.cAccent : this.cMuted)
-        left := this.suggestOpen ? (this.suggestKind = "history" ? "↑↓ 选择   Tab 回填   Esc 取消" : "↑↓ 选择   Enter 确认   Esc 取消")
+        left := this.suggestOpen ? (this.suggestKind = "history" ? "↑↓ 选择   Enter/Tab 回填   Esc 取消" : "↑↓ 选择   Enter 确认   Esc 取消")
             : (this.completion.ghost != "" ? "→ 接受提示   Tab 候选   Enter 发送" : "Enter 发送   Shift+Enter 换行")
         DllCall("DrawTextW", "ptr", hdc, "wstr", left, "int", -1, "ptr", lr.Ptr, "uint", 0x24)
         DllCall("SelectObject", "ptr", hdc, "ptr", oldFont, "ptr")

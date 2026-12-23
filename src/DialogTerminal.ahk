@@ -292,6 +292,8 @@ class DialogTerminal {
     BarEnter(*) {
         if !this.bar
             return
+        if this.bar.completion.IsList()
+            return this.bar.completion.Accept(this.bar.SuggestIndex())
         this.bar.completion.Hide(true)
         if this.bar.SuggestActive()
             return this.ConfirmSuggest(this.bar.SuggestIndex())
