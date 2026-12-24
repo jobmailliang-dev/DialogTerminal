@@ -103,6 +103,8 @@ RunChecks() {
         SetTimer bar.completion.refreshFn, 0
         SetTimer bar.completion.updateFn, 0
         bar.completion.history := history
+        history.items := ["git checkout main", "gco"]
+        Assert(history.Match("gco", 80, true)[1] = "gco" && history.Match("gco", 80, true)[2] = "git checkout main", "fuzzy matches rank after prefix matches")
         history.items := ["git checkout main", "git checkout topic", "echo 中文路径"]
         SetInput(bar, "@1 git ch")
         Assert(bar.GetText() = "@1 git ch" && bar.completion.ghost = "eckout main", "ghost never changes real input")
@@ -124,8 +126,12 @@ RunChecks() {
         Assert(bar.GetText() = "git checkout topic", "native Tab accepts selected candidate")
         SetInput(bar, "git ch")
         bar.completion.Open()
+        CommandBar.SM(bar.editHwnd, 0x0102, Ord("e"))
+        bar.completion.Update()
+        Assert(bar.GetText() = "git che" && bar.completion.IsList() && bar.suggestLabels.Length = 2, "typing keeps the candidate list while matches remain")
         CommandBar.SM(bar.editHwnd, 0x0102, Ord("x"))
-        Assert(bar.GetText() = "git chx" && !bar.SuggestActive(), "typing continues normally while the list is open")
+        bar.completion.Update()
+        Assert(bar.GetText() = "git chex" && !bar.SuggestActive(), "typing closes the candidate list when nothing matches")
         SetInput(bar, "git ch")
         bar.SelectRange(4, 6), bar.completion.Update()
         CommandBar.SM(bar.editHwnd, 0x0102, Ord("s"))
@@ -149,6 +155,8 @@ RunChecks() {
         Assert(bar.completion.ghost = "" && bar.completion.Open(), "substring matches appear only on request")
         bar.completion.Update()
         Assert(bar.completion.matches.Length = 2, "substring list survives idle updates")
+        SetInput(bar, "gcm")
+        Assert(bar.completion.ghost = "" && bar.completion.matches.Length = 1 && bar.completion.Open(), "fuzzy matches enter the list without ghost")
         bar.completion.Hide(true)
         bar.completion.Update()
         Assert(!bar.SuggestActive() && bar.completion.ghost = "", "Escape suppresses hints until editing resumes")
@@ -224,8 +232,12 @@ RunChecks() {
         bar.completion.Update()
         Assert(bar.GetText() = "@1 git ch" && bar.completion.ghost = "eckout main", "real command routing and completion work together")
         bar.completion.Open()
+        CommandBar.SM(bar.editHwnd, 0x0102, Ord("e"))
+        bar.completion.Update()
+        Assert(bar.completion.IsList() && bar.suggestLabels.Length = 2, "command routing keeps the candidate list while matches remain")
         CommandBar.SM(bar.editHwnd, 0x0102, Ord("x"))
-        Assert(bar.GetText() = "@1 git chx" && !bar.SuggestActive(), "command routing preserves typing through candidate lists")
+        bar.completion.Update()
+        Assert(bar.GetText() = "@1 git chex" && !bar.SuggestActive(), "command routing preserves typing through candidate lists")
         bar.SetText("@1 ")
         host.BarEnter()
         Assert(host.targetFocused, "sole target Enter still focuses its terminal")

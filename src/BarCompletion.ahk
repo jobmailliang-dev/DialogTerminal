@@ -23,7 +23,8 @@ class BarCompletion {
             return
         if changed {
             this.dismissed := false
-            this.Hide()
+            if !this.IsList()
+                this.Hide()
         }
         SetTimer this.updateFn, -80
     }
@@ -49,11 +50,20 @@ class BarCompletion {
             this.Hide()
             return
         }
-        if this.IsList() && ctx.raw = this.raw
+        if this.IsList() {
+            if ctx.raw = this.raw
+                return
+            this.raw := ctx.raw, this.head := ctx.head, this.matches := this.history.Match(ctx.query, 80, true)
+            this.SetGhost("")
+            if this.matches.Length
+                this.bar.ShowSuggest(this.matches, 1, "history")
+            else
+                this.Hide()
             return
-        this.raw := ctx.raw, this.head := ctx.head, this.matches := this.history.Match(ctx.query)
+        }
+        this.raw := ctx.raw, this.head := ctx.head, this.matches := this.history.Match(ctx.query, 80, true)
         suffix := ""
-        if ctx.query != "" && this.matches.Length
+        if ctx.query != "" && this.matches.Length && InStr(this.matches[1], ctx.query, false) = 1
             suffix := SubStr(this.matches[1], StrLen(ctx.query) + 1)
         this.SetGhost(suffix)
     }
@@ -146,7 +156,7 @@ class BarCompletion {
                 this.Hide(true)
                 return true
             }
-            if (wp >= 0x21 && wp <= 0x28) || wp = 0x08 || wp = 0x2E
+            if ((wp >= 0x21 && wp <= 0x28) || wp = 0x08 || wp = 0x2E) && !this.IsList()
                 this.Hide()
         } else if msg = 0x0201 || msg = 0x020A
             this.Hide()

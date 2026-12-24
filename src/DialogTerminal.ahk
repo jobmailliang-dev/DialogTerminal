@@ -179,7 +179,9 @@ class DialogTerminal {
             if norm != raw
                 return this.bar.SetText(norm)
         }
-        this.bar.HideSuggest(), this.suggestItems := []
+        if this.bar.suggestKind != "history"
+            this.bar.HideSuggest()
+        this.suggestItems := []
         this.PreviewFloater(item)
     }
 

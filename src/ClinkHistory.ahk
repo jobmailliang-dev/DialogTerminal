@@ -137,16 +137,32 @@ class ClinkHistory {
         }
     }
 
-    Match(query, limit := 80, substring := false) {
-        matches := []
+    Match(query, limit := 80, fuzzy := false) {
+        prefix := [], extra := [], q := StrLower(query)
         for line in this.items {
-            pos := query = "" ? 1 : InStr(line, query, false)
-            if pos && (substring || pos = 1) {
-                matches.Push(line)
-                if matches.Length >= limit
+            if query = "" || InStr(line, query, false) = 1 {
+                prefix.Push(line)
+                if prefix.Length >= limit
                     break
-            }
+            } else if fuzzy && extra.Length < limit && this.IsFuzzy(StrLower(line), q)
+                extra.Push(line)
         }
-        return matches
+        for line in extra {
+            if prefix.Length >= limit
+                break
+            prefix.Push(line)
+        }
+        return prefix
+    }
+
+    IsFuzzy(line, query) {
+        j := 1, n := StrLen(query)
+        if !n
+            return true
+        loop StrLen(line) {
+            if SubStr(line, A_Index, 1) = SubStr(query, j, 1) && ++j > n
+                return true
+        }
+        return false
     }
 }
