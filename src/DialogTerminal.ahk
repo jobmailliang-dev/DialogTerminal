@@ -2,6 +2,8 @@
 #Requires AutoHotkey v2.0
 
 class DialogTerminal {
+    static Sending := false
+
     __New(manager) {
         Win32.EnableDpiAwareness()
         this.scale := A_ScreenDPI / 96
@@ -302,7 +304,7 @@ class DialogTerminal {
     }
 
     BarEnter(*) {
-        if !this.bar
+        if !this.bar || DialogTerminal.Sending
             return
         if this.bar.completion.IsList()
             return this.bar.completion.Accept(this.bar.SuggestIndex())
@@ -342,30 +344,39 @@ class DialogTerminal {
     }
 
     SendToShell(item, cmd) {
-        if !Win32.IsWindow(item.hwnd)
+        if DialogTerminal.Sending || !Win32.IsWindow(item.hwnd)
             return false
-        if this.floatersHidden
-            this.ShowFloaters()
-        this.PreviewFloater(item)
-        if Win32.ClassName(item.hwnd) = "ConsoleWindowClass"
-            return this.SendToConsole(item.hwnd, cmd)
-        old := ClipboardAll(), ok := false
+        DialogTerminal.Sending := true
+        winDelay := A_WinDelay
+        SetWinDelay -1
         try {
-            A_Clipboard := cmd
-            this.FocusFloater(item)
-            if Win32.Fg() = item.hwnd {
-                Sleep 60
-                Send "^v"
+            if this.floatersHidden
+                this.ShowFloaters()
+            this.PreviewFloater(item)
+            cls := Win32.ClassName(item.hwnd)
+            if cls = "ConsoleWindowClass"
+                return this.SendToConsole(item.hwnd, cmd)
+            try {
+                this.FocusFloater(item, false)
+                if Win32.Fg() != item.hwnd
+                    return false
+                old := ClipboardAll()
+                A_Clipboard := cmd
+                SendInput cls = "CASCADIA_HOSTING_WINDOW_CLASS" ? "^+v" : "^v"
                 Sleep 120
-                Send "{Enter}"
-                Sleep 60
-                ok := true
+                if Win32.Fg() != item.hwnd
+                    return false
+                SendInput "{Enter}"
+                return true
+            } finally {
+                if IsSet(old)
+                    try A_Clipboard := old
+                this.bar.Refocus()
             }
         } finally {
-            try A_Clipboard := old
-            this.bar.Refocus()
+            SetWinDelay winDelay
+            DialogTerminal.Sending := false
         }
-        return ok
     }
 
     SendToConsole(hwnd, cmd) {
@@ -990,7 +1001,7 @@ class DialogTerminal {
         }
     }
 
-    FocusFloater(item) {
+    FocusFloater(item, raiseBar := true) {
         hwnd := item.hwnd
         try WinActivate "ahk_id " hwnd
         if !WinWaitActive("ahk_id " hwnd, , 0.15) {
@@ -1002,7 +1013,8 @@ class DialogTerminal {
             this.barReturn := false
             this.RaiseFloater(item)
         }
-        this.bar.Raise()
+        if raiseBar
+            this.bar.Raise()
     }
 
     HideFloaters(restoreFocus := true, auto := false) {
