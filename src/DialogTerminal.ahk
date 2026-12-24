@@ -8,7 +8,7 @@ class DialogTerminal {
         this.desktop := Win32.CurrentDesktop(), this.desktopId := Win32.DesktopId(this.desktop)
         this.manager := manager, this.floaters := [], this.floatersHidden := false
         this.lastFloater := 0, this.floaterReturn := 0, this.barReturn := false
-        this.sawFloater := false, this.focusGrace := 0, this.previewId := 0, this.suggestItems := [], this.layoutArm := 0
+        this.sawFloater := false, this.focusGrace := 0, this.previewId := 0, this.suggestItems := [], this.layoutArm := 0, this.autoHidden := false
         this.watchFn := ObjBindMethod(this, "WatchFloaters")
         this.pruneFn := ObjBindMethod(this, "CheckFloaters")
         this.scroll := ScrollPanel(ObjBindMethod(this, "LayoutFloaters"))
@@ -600,7 +600,7 @@ class DialogTerminal {
         catch
             id := this.desktopId
         if owner && this.desktopId != id {
-            this.HideFloaters(false)
+            this.HideFloaters(false, true)
             return
         }
         fg := Win32.Fg()
@@ -973,8 +973,10 @@ class DialogTerminal {
         this.bar.Raise()
     }
 
-    HideFloaters(restoreFocus := true) {
+    HideFloaters(restoreFocus := true, auto := false) {
         this.menu.Close(false)
+        if !auto
+            this.autoHidden := false
         if !this.floaters.Length || this.floatersHidden
             return
         SetTimer this.watchFn, 0
@@ -989,7 +991,7 @@ class DialogTerminal {
             this.barReturn := true
         else if this.IsFloater(fg)
             this.barReturn := false
-        this.floatersHidden := true, this.sawFloater := false
+        this.floatersHidden := true, this.sawFloater := false, this.autoHidden := auto
         this.scroll.Hide()
         this.bar.Hide()
         this.SyncPositions()
@@ -1036,7 +1038,7 @@ class DialogTerminal {
         }
         toBar := this.barReturn
         this.barReturn := false
-        this.floatersHidden := false, this.sawFloater := false, this.focusGrace := A_TickCount + Config.FocusGraceMs
+        this.floatersHidden := false, this.autoHidden := false, this.sawFloater := false, this.focusGrace := A_TickCount + Config.FocusGraceMs
         this.SyncBarDesktop()
         this.bar.Show()
         for item in this.floaters {

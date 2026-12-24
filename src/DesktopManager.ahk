@@ -25,8 +25,17 @@ class DesktopManager {
         this.tray.Build()
     }
 
-    RefreshDesktop(*) {
-        try this.desktopId := Win32.DesktopId(Win32.CurrentDesktop())
+    RefreshDesktop(autoShow := true) {
+        try id := Win32.DesktopId(Win32.CurrentDesktop())
+        catch
+            return
+        if id = this.desktopId
+            return
+        this.desktopId := id
+        if autoShow
+            for group in this.groups
+                if group.desktopId = id && group.autoHidden
+                    group.ShowFloaters()
     }
 
     FindCurrentGroup() {
@@ -101,7 +110,7 @@ class DesktopManager {
     OpenFloater(*) => this.HotkeyAction("Toggle")
 
     HotkeyAction(id, *) {
-        this.RefreshDesktop()
+        this.RefreshDesktop(false)
         group := this.CurrentGroup(id = "Toggle")
         if group {
             if id != "Toggle" && group.desktopId != this.desktopId
@@ -112,7 +121,7 @@ class DesktopManager {
     }
 
     ApplySettings(*) {
-        this.RefreshDesktop()
+        this.RefreshDesktop(false)
         if this.allDesktops != Settings.BarAllDesktops() {
             this.allDesktops := Settings.BarAllDesktops()
             this.singleGroup := 0
