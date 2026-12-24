@@ -278,10 +278,22 @@ RunChecks() {
         Assert(bar.GetText() = "@1 echo ", "other targeted commands retain spaces without Clink")
         host.BarEnter()
         Assert(host.sent = "echo" && bar.GetText() = "@1 ", "submission trims command whitespace and keeps its target")
-        bar.completion.history.enabled := true
+        bar.Destroy(), bar := 0
+        HostEnv.DefineProp("HasClink", {Call: (*) => true})
+        bar := CommandBar(1)
+        SetTimer bar.completion.refreshFn, 0
+        host := CompletionHost(bar)
+        bar.OnTextChange(ObjBindMethod(host, "OnBarChange"))
+        bar.completion.history.items := ["cd sample"]
+        Assert(bar.completion.history.enabled, "Clink detection enables history for the input regression")
         SetInput(bar, "@1 cd")
+        Assert(bar.completion.ghost != "", "Clink history offers a hint before typing a space")
         CommandBar.SM(bar.editHwnd, 0x0102, 0x20)
         Assert(bar.GetText() = "@1 cd ", "targeted command spaces also survive with history enabled")
+        CommandBar.SM(bar.editHwnd, 0x0102, 0x20)
+        Assert(bar.GetText() = "@1 cd  ", "Clink history preserves repeated command spaces")
+        CommandBar.SM(bar.editHwnd, 0x0102, Ord("s"))
+        Assert(bar.GetText() = "@1 cd  s", "Clink history preserves typing after command spaces")
         HostEnv.DefineProp("HasClink", original)
         bar.Destroy(), bar := 0
         TestLog("All completion checks passed.")
