@@ -49,7 +49,7 @@ try {
     SetInput(bar, "cd " temp "\")
     Assert(bar.completion.Open(), "Tab request waits for an uncached path")
     AwaitPaths(bar)
-    Assert(bar.completion.IsList() && bar.suggestLabels.Length = 2, "no Clink: local directories open asynchronously")
+    Assert(bar.completion.IsList() && bar.suggestLabels.Length = 3, "no Clink: local paths open asynchronously")
     Assert(HasMatch(bar, "cd " temp "\alpha\") && HasMatch(bar, "cd " temp "\alpha.txt"), "cd includes files and directories")
     bar.UpdateSuggest(2)
     selected := bar.SuggestLabel()

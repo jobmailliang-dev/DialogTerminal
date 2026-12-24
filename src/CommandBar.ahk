@@ -10,6 +10,7 @@ class CommandBar {
         this.changeFn := "", this.suggestChangeFn := "", this.suggestPickFn := "", this.suggestGui := "", this.suggestLb := "", this.suggestLbHwnd := 0, this.oldProc := 0, this.parentCb := 0, this.editOldProc := 0, this.editCb := 0, this.swallowBack := false, this.hadAt := false, this.lastText := "", this.resizeFn := ""
         this.w := Round(Config.BarWidth * s), this.lines := 1, this.scrollState := "", this.drag := false, this.dragOff := 0
         this.suggestRows := 0, this.suggestIh := 0, this.suggestPad := 0, this.suggestW := 0, this.suggestScrollState := "", this.suggestDrag := false, this.suggestDragOff := 0
+        this.suggestSbW := Max(1, Round(6 * s))
         this.suggestOldProc := 0, this.suggestLbOldProc := 0, this.suggestCb := 0, this.suggestLbCb := 0
         this.scrollFn := ObjBindMethod(this, "RestoreScroll")
         this.padTop := Round(8 * s), this.padBottom := Round(12 * s), this.footGap := Round(4 * s), this.footerH := Round(14 * s)
@@ -733,7 +734,7 @@ class CommandBar {
         g.MarginX := 0, g.MarginY := 0
         try DllCall("dwmapi\DwmSetWindowAttribute", "ptr", g.Hwnd, "uint", 2, "int*", 1, "uint", 4)
         g.SetFont("s9 norm", "Microsoft YaHei UI")
-        lb := g.AddListBox("x0 y0 w100 h100 +0x50 -Border -E0x200 -Theme", [])
+        lb := g.AddListBox("x0 y0 w100 h100 +0x50 -0x300000 -0x1000 -Border -E0x200 -Theme", [])
         CommandBar.SM(lb.Hwnd, 0x01A0, 0, Round(26 * this.scale))
         this.StripNativeScrollbar(lb.Hwnd)
         lb.OnEvent("Change", ObjBindMethod(this, "SuggestChanged"))
@@ -775,7 +776,7 @@ class CommandBar {
             return
         this.suggestScrollState := state
         if IsObject(this.suggestGui) && Win32.IsWindow(this.suggestGui.Hwnd) {
-            x := this.suggestW - Round(10 * this.scale)
+            x := this.suggestW - this.suggestPad - this.suggestSbW
             rect := Buffer(16)
             NumPut("int", x - Round(2 * this.scale), "int", 0, "int", this.suggestW
                 , "int", this.suggestPad * 2 + this.suggestRows * this.suggestIh + 1, rect)
@@ -821,8 +822,8 @@ class CommandBar {
         if !info
             return false
         x := lParam & 0xFFFF, y := (lParam >> 16) & 0xFFFF, slop := Round(6 * this.scale)
-        sbX := this.suggestW - Round(10 * this.scale)
-        if x < sbX - slop || x > sbX + this.sbW + slop
+        sbX := this.suggestW - this.suggestPad - this.suggestSbW
+        if x < sbX - slop || x > sbX + this.suggestSbW + slop
             return false
         g := this.SuggestThumb(info)
         if y < this.suggestPad || y > this.suggestPad + g.h
@@ -844,12 +845,12 @@ class CommandBar {
         DllCall("FillRect", "ptr", dc, "ptr", rect, "ptr", this.bgBrush)
         if info := this.SuggestScrollInfo() {
             g := this.SuggestThumb(info)
-            sbX := this.suggestW - Round(10 * this.scale)
+            sbX := this.suggestW - this.suggestPad - this.suggestSbW
             oldBr := DllCall("SelectObject", "ptr", dc, "ptr", this.selectionBrush, "ptr")
             oldPen := DllCall("SelectObject", "ptr", dc, "ptr", DllCall("GetStockObject", "int", 8, "ptr"), "ptr")
-            DllCall("RoundRect", "ptr", dc, "int", sbX, "int", this.suggestPad, "int", sbX + this.sbW, "int", this.suggestPad + g.h, "int", this.sbW, "int", this.sbW)
+            DllCall("RoundRect", "ptr", dc, "int", sbX, "int", this.suggestPad, "int", sbX + this.suggestSbW, "int", this.suggestPad + g.h, "int", this.suggestSbW, "int", this.suggestSbW)
             DllCall("SelectObject", "ptr", dc, "ptr", this.thumbBrush, "ptr")
-            DllCall("RoundRect", "ptr", dc, "int", sbX, "int", g.ty, "int", sbX + this.sbW, "int", g.ty + g.th, "int", this.sbW, "int", this.sbW)
+            DllCall("RoundRect", "ptr", dc, "int", sbX, "int", g.ty, "int", sbX + this.suggestSbW, "int", g.ty + g.th, "int", this.suggestSbW, "int", this.suggestSbW)
             DllCall("SelectObject", "ptr", dc, "ptr", oldBr, "ptr")
             DllCall("SelectObject", "ptr", dc, "ptr", oldPen, "ptr")
         }
@@ -881,6 +882,9 @@ class CommandBar {
     }
 
     SuggestListCommand(hwnd, msg, wp, lp) {
+        ; ListBox can restore WS_VSCROLL after adding, resizing or selecting rows.
+        if msg = 0x007C && (wp & 0xFFFFFFFF) = 0xFFFFFFF0
+            NumPut("uint", NumGet(lp, 4, "uint") & ~0x300000, lp, 4)
         if msg = 0x020A && this.SuggestWheel(wp)
             return 0
         return DllCall("CallWindowProcW", "ptr", this.suggestLbOldProc, "ptr", hwnd, "uint", msg, "ptr", wp, "ptr", lp, "ptr")
@@ -1047,7 +1051,7 @@ class CommandBar {
                 lb.Value := idx
             this.suggestLabels := labels.Clone(), this.suggestIdx := idx, this.suggestKind := kind
             if !this.suggestOpen || clientW != sw || clientH != sh
-                lb.Move(pad, pad, sw - pad - Round(14 * this.scale), rows * ih)
+                lb.Move(pad, pad, sw - pad * 2 - this.suggestSbW - Round(4 * this.scale), rows * ih)
             if !this.suggestOpen
                 this.suggestGui.Show("NoActivate x" bar.x " y" y " w" sw " h" sh)
             else if oldX != bar.x || oldY != y || clientW != sw || clientH != sh
