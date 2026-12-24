@@ -10,7 +10,6 @@
 #Include ..\src\Terminals.ahk
 #Include ..\src\Layout.ahk
 #Include ..\src\ScrollPanel.ahk
-#Include ..\src\Badge.ahk
 #Include ..\src\ToolMenu.ahk
 #Include ..\src\ClinkHistory.ahk
 #Include ..\src\BarCompletion.ahk
@@ -49,7 +48,7 @@ Assert(condition, name) {
 }
 
 TestLog(text) {
-    FileAppend(text "`n", A_ScriptDir "\Completion.test.log", "UTF-8")
+    FileAppend(text "`n", A_ScriptDir "\" RegExReplace(A_ScriptName, "\.ahk$", ".log"), "UTF-8")
     try FileAppend(text "`n", "*", "UTF-8")
 }
 
