@@ -250,6 +250,38 @@ RunChecks() {
         CommandBar.SM(bar.editHwnd, 0x0100, 0x27)
         CommandBar.SM(bar.editHwnd, 0x0102, Ord("x"))
         Assert(bar.GetText() = "git chx", "ordinary typing remains native without Clink")
+        host := CompletionHost(bar)
+        bar.OnTextChange(ObjBindMethod(host, "OnBarChange"))
+        bar.completion.paths.cwdFn := (*) => temp
+        DirCreate temp "\space directory"
+        SetInput(bar, "@1 cd")
+        CommandBar.SM(bar.editHwnd, 0x0102, 0x20)
+        Assert(bar.GetText() = "@1 cd ", "without Clink, targeted cd retains a typed space")
+        sel := Buffer(8, 0)
+        CommandBar.SM(bar.editHwnd, 0x0434, 0, sel.Ptr)
+        Assert(NumGet(sel, 0, "int") = 6 && NumGet(sel, 4, "int") = 6, "space keeps the caret at the command end")
+        CommandBar.SM(bar.editHwnd, 0x0102, 0x20)
+        Assert(bar.GetText() = "@1 cd  ", "repeated command spaces survive target normalization")
+        CommandBar.SM(bar.editHwnd, 0x0102, Ord("s"))
+        Assert(bar.GetText() = "@1 cd  s", "typing continues after command spaces")
+        SetInput(bar, "@1 cd ")
+        Assert(bar.completion.Open(), "without Clink, cd space requests path completion")
+        deadline := A_TickCount + 5000
+        while bar.completion.paths.job && A_TickCount < deadline
+            Sleep 20
+        bar.completion.Update()
+        Assert(!bar.completion.paths.job && bar.completion.IsList(), "without Clink, path results appear after cd space")
+        Assert(bar.GetText() = "@1 cd ", "background path results preserve typed command whitespace")
+        bar.completion.Hide()
+        SetInput(bar, "@1 echo")
+        CommandBar.SM(bar.editHwnd, 0x0102, 0x20)
+        Assert(bar.GetText() = "@1 echo ", "other targeted commands retain spaces without Clink")
+        host.BarEnter()
+        Assert(host.sent = "echo" && bar.GetText() = "@1 ", "submission trims command whitespace and keeps its target")
+        bar.completion.history.enabled := true
+        SetInput(bar, "@1 cd")
+        CommandBar.SM(bar.editHwnd, 0x0102, 0x20)
+        Assert(bar.GetText() = "@1 cd ", "targeted command spaces also survive with history enabled")
         HostEnv.DefineProp("HasClink", original)
         bar.Destroy(), bar := 0
         TestLog("All completion checks passed.")

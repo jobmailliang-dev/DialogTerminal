@@ -261,7 +261,7 @@ class DialogTerminal {
             if pos
                 raw := SubStr(raw, 1, pos - 1)
         }
-        rest := Trim(raw, " `t`r`n")
+        rest := cutLast ? Trim(raw, " `t`r`n") : LTrim(raw, " `t`r`n")
         if RegExMatch(rest, "^@[^\s@]+[ `t]*", &m)
             rest := SubStr(rest, m.Len + 1)
         return "@" label " " rest
