@@ -90,14 +90,29 @@ RunChecks() {
         SwitchDesktop(service, originalDesktop, manager)
         Check(first.floatersHidden, "returning to a desktop preserves manual hiding")
         first.ShowFloaters()
+        first.TogglePin()
+        fgMethod := Win32.GetOwnPropDesc("Fg"), minimize := Win32.GetOwnPropDesc("MinimizeUnderDesktop")
+        try {
+            Win32.DefineProp("Fg", {Call: (*) => 0})
+            Win32.DefineProp("MinimizeUnderDesktop", {Call: (*) => 0})
+            first.WatchFloaters()
+            Check(!first.floatersHidden, "pinned floaters remain shown after losing focus")
+            first.TogglePin(), first.WatchFloaters()
+            Check(first.floatersHidden && !first.autoHidden, "unpinning restores focus loss hiding")
+        } finally {
+            Win32.DefineProp("Fg", fgMethod)
+            Win32.DefineProp("MinimizeUnderDesktop", minimize)
+        }
+        first.ShowFloaters(), first.TogglePin()
         SwitchDesktop(service, otherDesktop, manager)
         first.WatchFloaters()
-        Check(first.floatersHidden && first.autoHidden, "desktop changes hide floaters automatically")
+        Check(first.floatersHidden && first.autoHidden, "desktop changes hide even pinned floaters automatically")
         SwitchDesktop(service, originalDesktop, manager)
         Check(!first.floatersHidden && !first.autoHidden, "returning restores automatically hidden floaters")
         first.HideFloaters(false, true)
         first.HideFloaters(false)
         Check(!first.autoHidden, "explicit hiding cancels pending automatic restoration")
+        first.pinned := false
         SwitchDesktop(service, otherDesktop, manager)
         manager.OpenFloater()
         second := manager.CurrentGroup(), b := second.floaters[1]

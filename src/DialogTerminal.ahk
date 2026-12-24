@@ -8,7 +8,7 @@ class DialogTerminal {
         this.desktop := Win32.CurrentDesktop(), this.desktopId := Win32.DesktopId(this.desktop)
         this.manager := manager, this.floaters := [], this.floatersHidden := false
         this.lastFloater := 0, this.floaterReturn := 0, this.barReturn := false
-        this.sawFloater := false, this.focusGrace := 0, this.previewId := 0, this.suggestItems := [], this.layoutArm := 0, this.autoHidden := false
+        this.sawFloater := false, this.focusGrace := 0, this.previewId := 0, this.suggestItems := [], this.layoutArm := 0, this.autoHidden := false, this.pinned := false
         this.watchFn := ObjBindMethod(this, "WatchFloaters")
         this.pruneFn := ObjBindMethod(this, "CheckFloaters")
         this.scroll := ScrollPanel(ObjBindMethod(this, "LayoutFloaters"))
@@ -29,6 +29,7 @@ class DialogTerminal {
         switch id {
             case "Toggle": this.OpenFloater()
             case "ResetLayout": this.ResetLayout()
+            case "Pin": this.TogglePin()
             case "FocusBar": this.FocusBar()
             case "AddFloater": this.AddFloater()
             case "CloseFloater": this.CloseFloater()
@@ -626,12 +627,25 @@ class DialogTerminal {
                 return
             }
         }
+        if this.pinned
+            return
         if !this.sawFloater && A_TickCount < this.focusGrace
             return
         if Win32.ClassName(fg) = "#32768"
             return
         Win32.MinimizeUnderDesktop()
         this.HideFloaters(false)
+    }
+
+    TogglePin(*) {
+        this.pinned := !this.pinned
+        if !this.pinned || !this.FloaterShown()
+            return
+        for item in this.floaters
+            if Win32.IsWindow(item.hwnd)
+                Win32.TopMost(item.hwnd)
+        if this.lastFloater && Win32.IsWindow(this.lastFloater.hwnd)
+            Win32.TopMost(this.lastFloater.hwnd)
     }
 
     SyncPositions() {

@@ -29,6 +29,7 @@ class Config {
     static Hotkeys := [
         {id: "Toggle", name: "显示/隐藏测试浮窗", key: "^!a", scope: "global"},
         {id: "ResetLayout", name: "智能排布", key: "^!m", scope: "global"},
+        {id: "Pin", name: "固定浮窗/恢复自动隐藏", key: "^!p", scope: "global"},
         {id: "FocusBar", name: "总控台与浮窗切换焦点", key: "^q", scope: "floater"},
         {id: "AddFloater", name: "新增测试浮窗", key: "^n", scope: "floater"},
         {id: "CloseFloater", name: "关闭当前测试浮窗", key: "^w", scope: "floater"},
