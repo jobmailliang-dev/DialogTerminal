@@ -168,13 +168,32 @@ class DialogTerminal {
         return Win32.IsWindow(item.hwnd) ? ClaudeState.SuggestStatus(item, ["", "claude"]) : ""
     }
 
+    ViewedTab(item) {
+        if !IsObject(item) || !item.HasOwnProp("tabs") || !item.tabs.Length
+            return 0
+        if item.tabs.Length = 1
+            return item.tabs[1]
+        if Win32.IsWindow(item.hwnd) && Win32.ClassName(item.hwnd) = "CASCADIA_HOSTING_WINDOW_CLASS" {
+            cur := Win32.ActiveTitle(item.hwnd)
+            if cur = ""
+                return 0
+            for i, tab in item.tabs
+                if tab.title = cur {
+                    item.active := i
+                    return tab
+                }
+            return 0
+        }
+        return item.HasOwnProp("active") && item.active >= 1 && item.active <= item.tabs.Length ? item.tabs[item.active] : 0
+    }
+
     StatusSummary() {
         fg := Win32.Fg(), items := []
         for item in this.floaters {
             if !Win32.IsWindow(item.hwnd)
                 continue
             if item.hwnd = fg
-                ClaudeState.ClearDone(item)
+                ClaudeState.ClearDone(item, this.ViewedTab(item))
             items.Push(item)
         }
         return ClaudeState.Summary(items)
@@ -490,7 +509,7 @@ class DialogTerminal {
         }
         dist := Sqrt((x - ax) ** 2 + (y - ay) ** 2)
         dur := Round(Config.RecallMs * Min(1, 0.6 + 0.4 * dist / (360 * this.scale)))
-        item.motion := {fromX: ax, fromY: ay, toX: x, toY: y, start: A_TickCount, dur: dur, lastX: ax, lastY: ay}
+        item.motion := {fromX: ax, fromY: ay, fromW: aw, fromH: ah, toX: x, toY: y, start: A_TickCount, dur: dur, lastX: ax, lastY: ay}
         SetTimer this.animFn, 16
     }
 
@@ -543,7 +562,7 @@ class DialogTerminal {
                 item.motion := 0
                 continue
             }
-            if Abs(ax - m.lastX) > 1 || Abs(ay - m.lastY) > 1 {
+            if Abs(ax - m.lastX) > 1 || Abs(ay - m.lastY) > 1 || aw != m.fromW || ah != m.fromH {
                 item.motion := 0
                 this.HandleManualMove(item, ax, ay, aw, ah)
                 continue
@@ -814,7 +833,7 @@ class DialogTerminal {
                     this.RaiseFloater(item)
                 if this.seenFocus != item.hwnd {
                     this.seenFocus := item.hwnd
-                    if ClaudeState.ClearDone(item)
+                    if ClaudeState.ClearDone(item, this.ViewedTab(item))
                         this.bar.RefreshStatusLight()
                 }
                 this.lastFloater := item, this.sawFloater := true, this.barReturn := false

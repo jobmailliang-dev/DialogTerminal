@@ -98,6 +98,8 @@ class CommandBar {
         return (Integer("0x" SubStr(hex, 5, 2)) << 16) | (Integer("0x" SubStr(hex, 3, 2)) << 8) | Integer("0x" SubStr(hex, 1, 2))
     }
 
+    static Signed(v) => v > 0x7FFF ? v - 0x10000 : v
+
     static SM(h, msg, wp := 0, lp := 0) => DllCall("SendMessageW", "ptr", h, "uint", msg, "ptr", wp, "ptr", lp, "ptr")
 
     HeightFor(lines) {
@@ -214,7 +216,7 @@ class CommandBar {
         }
         if (msg = 0x0200 || msg = 0x0202) && this.drag {
             if msg = 0x0200
-                this.ScrollTo(((lParam >> 16) & 0xFFFF) - this.dragOff)
+                this.ScrollTo(CommandBar.Signed((lParam >> 16) & 0xFFFF) - this.dragOff)
             else
                 this.drag := false, DllCall("ReleaseCapture")
             return 0
@@ -424,8 +426,14 @@ class CommandBar {
 
     StartStatusColor(to) {
         from := this.statusColor
-        if to = from
+        if to = from {
+            if this.statusAnimating {
+                SetTimer this.statusAnimFn, 0
+                this.statusAnimating := false
+                this.InvalidateStatusArea()
+            }
             return
+        }
         if !CommandBar.AnimationsEnabled() {
             SetTimer this.statusAnimFn, 0
             this.statusAnimating := false, this.statusColor := to
@@ -859,7 +867,7 @@ class CommandBar {
             return 0
         if (msg = 0x0200 || msg = 0x0202 || msg = 0x0215) && this.suggestDrag {
             if msg = 0x0200
-                this.SuggestScrollTo(((lp >> 16) & 0xFFFF) - this.suggestDragOff)
+                this.SuggestScrollTo(CommandBar.Signed((lp >> 16) & 0xFFFF) - this.suggestDragOff)
             else {
                 this.suggestDrag := false
                 if msg = 0x0202

@@ -51,15 +51,14 @@ class ClaudeState {
         return state = "running" || state = "waiting" || state = "done" || state = "error" ? state : ""
     }
 
-    static ClearDone(item) {
-        changed := false
-        if !IsObject(item) || !item.HasOwnProp("tabs")
+    static ClearDone(item, tab := 0) {
+        if !IsObject(item) || !item.HasOwnProp("tabs") || !IsObject(tab) || !tab.id
             return false
-        for tab in item.tabs
-            if tab.id && tab.bound = "claude" && tab.cmd = "claude" && tab.launched && this.Read(tab.id) = "done" {
-                this.Clear(tab.id), changed := true
-            }
-        return changed
+        if tab.bound = "claude" && tab.cmd = "claude" && tab.launched && this.Read(tab.id) = "done" {
+            this.Clear(tab.id)
+            return true
+        }
+        return false
     }
 
     static Summary(items) {
