@@ -430,6 +430,8 @@ class DialogTerminal {
                     return false
                 old := ClipboardAll()
                 A_Clipboard := cmd
+                if Win32.Fg() != item.hwnd
+                    return false
                 SendInput cls = "CASCADIA_HOSTING_WINDOW_CLASS" ? "^+v" : "^v"
                 Sleep 120
                 if Win32.Fg() != item.hwnd
