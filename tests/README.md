@@ -1,5 +1,7 @@
 # 回归验证
 
+`ToolMenu.test.ahk` 使用替身回调验证扁平工具菜单的原生窗口消息、方向循环、Enter、数字与小键盘、鼠标整行选择、重命名、关闭及焦点恢复、100%–200% DPI 和屏幕边界。导出普通、选中、运行状态的实际窗口截图到 `tests/previews/popup-*.png`，不执行工具命令。
+
 `CloseFloaters.test.ahk` 使用替身窗口验证取消关闭、确认关闭、批量部分关闭、隐藏时关闭及退出清理；不执行终端命令，结果写入 `CloseFloaters.test.log`，控制台可用时同步输出。
 
 `ScrollPanel.test.ahk` 使用隐藏的原生滚动条验证箭头、翻页、顶部与底部定位、位置边界及无关通知过滤；结果写入 `ScrollPanel.test.log`，控制台可用时同步输出。不显示窗口、不切换桌面，执行完自动退出。
