@@ -27,6 +27,7 @@ class DialogTerminal {
         this.bar.OnTextChange(ObjBindMethod(this, "OnBarChange"))
         this.bar.OnSuggestChange(ObjBindMethod(this, "OnSuggestChange"))
         this.bar.OnSuggestPick(ObjBindMethod(this, "OnSuggestPick"))
+        this.bar.OnSuggestStatus(ObjBindMethod(this, "OnBarSuggestStatus"))
         this.bar.OnResize(ObjBindMethod(this, "OnBarResize"))
         this.titleCallback := CallbackCreate(ObjBindMethod(this, "WindowTitleChanged"), , 7)
         this.titleHook := DllCall("SetWinEventHook", "uint", 0x800C, "uint", 0x800C, "ptr", 0, "ptr", this.titleCallback, "uint", 0, "uint", 0, "uint", 0, "ptr")
@@ -155,6 +156,13 @@ class DialogTerminal {
             if Win32.IsWindow(it.hwnd) && StrCompare(this.ItemLabel(it), text, false) = 0
                 return it
         return 0
+    }
+
+    OnBarSuggestStatus(idx) {
+        if idx > this.suggestItems.Length
+            return ""
+        item := this.suggestItems[idx]
+        return Win32.IsWindow(item.hwnd) ? this.OnMenuStatus(item, ["", "claude"]) : ""
     }
 
     OnBarChange(raw) {

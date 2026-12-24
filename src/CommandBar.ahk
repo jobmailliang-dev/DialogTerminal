@@ -5,6 +5,8 @@ class CommandBar {
     __New(s) {
         this.scale := s, this.handlers := [], this.hwnd := 0, this.x := "", this.y := ""
         this.focused := false, this.updating := false, this.suggestOpen := false, this.suggestLabels := [], this.suggestIdx := 0, this.suggestKind := ""
+        this.suggestStatuses := [], this.suggestStatusFn := 0
+        this.statusRefreshFn := ObjBindMethod(this, "RefreshSuggestStatus")
         this.changeFn := "", this.suggestChangeFn := "", this.suggestPickFn := "", this.suggestGui := "", this.suggestLb := "", this.suggestLbHwnd := 0, this.oldProc := 0, this.parentCb := 0, this.editOldProc := 0, this.editCb := 0, this.swallowBack := false, this.hadAt := false, this.lastText := "", this.resizeFn := ""
         this.w := Round(Config.BarWidth * s), this.lines := 1
         this.scrollFn := ObjBindMethod(this, "RestoreScroll")
@@ -272,6 +274,27 @@ class CommandBar {
         this.suggestChangeFn := fn
     }
 
+    OnSuggestStatus(fn) {
+        this.suggestStatusFn := fn
+    }
+
+    RefreshSuggestStatus() {
+        if !this.suggestOpen || this.suggestKind != "floater" || !this.suggestStatusFn
+            return
+        for idx in this.suggestLabels {
+            status := this.suggestStatusFn.Call(idx)
+            if idx <= this.suggestStatuses.Length && status = this.suggestStatuses[idx]
+                continue
+            if idx > this.suggestStatuses.Length
+                this.suggestStatuses.Push(status)
+            else
+                this.suggestStatuses[idx] := status
+            rect := Buffer(16, 0)
+            if CommandBar.SM(this.suggestLbHwnd, 0x0198, idx - 1, rect.Ptr) != -1
+                DllCall("InvalidateRect", "ptr", this.suggestLbHwnd, "ptr", rect, "int", 0)
+        }
+    }
+
     OnSuggestPick(fn) {
         this.suggestPickFn := fn
     }
@@ -455,6 +478,18 @@ class CommandBar {
             inset := Round(10 * this.scale)
             NumPut("int", NumGet(textRect, 0, "int") + inset, textRect, 0)
             NumPut("int", NumGet(textRect, 8, "int") - inset, textRect, 8)
+            if this.suggestKind = "floater" && idx < this.suggestStatuses.Length && (status := Trim(this.suggestStatuses[idx + 1])) != "" {
+                extent := Buffer(8, 0)
+                DllCall("GetTextExtentPoint32W", "ptr", dc, "wstr", status, "int", StrLen(status), "ptr", extent)
+                statusRect := Buffer(16, 0)
+                DllCall("CopyRect", "ptr", statusRect, "ptr", textRect)
+                left := NumGet(textRect, 8, "int") - NumGet(extent, 0, "int")
+                NumPut("int", left, statusRect, 0)
+                DllCall("SetTextColor", "ptr", dc, "uint", this.cMuted)
+                DllCall("DrawTextW", "ptr", dc, "wstr", status, "int", -1, "ptr", statusRect, "uint", 0x8826)
+                NumPut("int", left - inset, textRect, 8)
+                DllCall("SetTextColor", "ptr", dc, "uint", this.cText)
+            }
             DllCall("DrawTextW", "ptr", dc, "ptr", label, "int", -1, "ptr", textRect, "uint", 0x8824)
         }
         DllCall("RestoreDC", "ptr", dc, "int", saved)
@@ -486,8 +521,11 @@ class CommandBar {
         this.suggestGui.GetPos(&oldX, &oldY, &oldW, &oldH)
         this.suggestGui.GetClientPos(, , &clientW, &clientH)
         if this.suggestOpen && !changed && idx = this.suggestIdx && kind = this.suggestKind
-            && oldX = bar.x && oldY = y && clientW = sw && clientH = sh
+            && oldX = bar.x && oldY = y && clientW = sw && clientH = sh {
+            this.RefreshSuggestStatus()
             return
+        }
+        this.suggestStatuses := []
         this.updating := true
         lb := this.suggestLb
         if changed
@@ -515,6 +553,9 @@ class CommandBar {
             this.updating := false
         }
         this.suggestOpen := true
+        this.RefreshSuggestStatus()
+        DllCall("InvalidateRect", "ptr", this.suggestLbHwnd, "ptr", 0, "int", 0)
+        SetTimer this.statusRefreshFn, kind = "floater" && this.suggestStatusFn ? 300 : 0
         this.Invalidate()
         this.RaiseSuggest()
     }
@@ -572,6 +613,8 @@ class CommandBar {
     }
 
     HideSuggest() {
+        SetTimer this.statusRefreshFn, 0
+        this.suggestStatuses := []
         if IsObject(this.suggestGui)
             try this.suggestGui.Hide()
         if this.suggestOpen
