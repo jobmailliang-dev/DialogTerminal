@@ -7,13 +7,14 @@
 try {
     request := StrSplit(FileRead(A_Args[1] "\request", "UTF-8"), "`n")
     names := "", result := "", count := 0
-    Loop Files request[1] request[2] "*", request[3] {
-        names .= A_LoopFileName (InStr(A_LoopFileAttrib, "D") ? "\" : "") "`n"
+    Loop Files request[1] request[2] "*" {
+        isDir := InStr(A_LoopFileAttrib, "D")
+        names .= (isDir ? "0" : "1") A_LoopFileName (isDir ? "\" : "") "`n"
     }
     for name in StrSplit(RTrim(Sort(names), "`n"), "`n") {
         if name = ""
             continue
-        result .= name "`n"
+        result .= SubStr(name, 2) "`n"
         if ++count >= 80
             break
     }

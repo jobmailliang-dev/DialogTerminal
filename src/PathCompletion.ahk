@@ -68,7 +68,7 @@ class PathCompletion {
         }
         split := InStr(expanded, "\", , -1), typedSplit := InStr(token, "\", , -1)
         return {prefix: prefix, typed: typedSplit ? SubStr(token, 1, typedSplit) : "", quoted: quoted,
-            dir: SubStr(expanded, 1, split), leaf: SubStr(expanded, split + 1), mode: dirsOnly ? "D" : "FD"}
+            dir: SubStr(expanded, 1, split), leaf: SubStr(expanded, split + 1)}
     }
 
     Match(query, limit := 80) {
@@ -78,7 +78,7 @@ class PathCompletion {
             this.Cancel()
             return []
         }
-        key := ctx.dir "|" ctx.leaf "|" ctx.mode
+        key := ctx.dir "|" ctx.leaf
         if !this.cache.Has(key) || A_TickCount - this.cache[key].at > 1500 {
             this.Start(key, ctx)
             this.pending := !!this.job
@@ -103,7 +103,7 @@ class PathCompletion {
             return
         this.Cancel()
         try {
-            FileAppend ctx.dir "`n" ctx.leaf "`n" ctx.mode, this.worker "\request", "UTF-8-RAW"
+            FileAppend ctx.dir "`n" ctx.leaf, this.worker "\request", "UTF-8-RAW"
             Run '"' A_AhkPath '" /script /ErrorStdOut "' this.worker '\scan.ahk" "' this.worker '"', , "Hide", &pid
             handle := DllCall("OpenProcess", "uint", 0x100001, "int", false, "uint", pid, "ptr")
             this.job := {key: key, pid: pid, handle: handle, at: A_TickCount}
