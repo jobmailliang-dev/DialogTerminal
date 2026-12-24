@@ -100,7 +100,7 @@ class DialogTerminal {
                     break
                 Sleep 10
             }
-            Win32.TopMost(la.hwnd)
+            this.RaiseFloater(item)
             if item.badge
                 item.badge.Show()
         } finally DetectHiddenWindows oldDHW
@@ -115,6 +115,7 @@ class DialogTerminal {
                 this.sawFloater := true, this.barReturn := false
             this.bar.Show()
         }
+        this.SyncBadge(item)
         SetTimer this.pruneFn, Config.WatchInterval
         SetTimer this.watchFn, Config.WatchInterval
         return item
@@ -399,7 +400,7 @@ class DialogTerminal {
             return this.bar.RaiseSuggest()
         item.preview := {x: item.x, y: item.y, w: item.w, h: item.h}
         this.PlacePreviewDefault(item)
-        Win32.TopMost(item.hwnd)
+        this.RaiseFloater(item)
         this.previewId := id
         this.bar.RaiseSuggest()
     }
@@ -605,6 +606,9 @@ class DialogTerminal {
             this.HideFloaters(false, true)
             return
         }
+        this.SyncPositions()
+        for item in this.floaters
+            this.SyncBadge(item)
         fg := Win32.Fg()
         if this.menu.open {
             if !this.menu.ready || this.menu.IsForeground()
@@ -619,12 +623,9 @@ class DialogTerminal {
         for item in this.floaters {
             if item.hwnd = fg {
                 if item != this.lastFloater || this.FloaterCovered(item.hwnd)
-                    Win32.TopMost(item.hwnd)
+                    this.RaiseFloater(item)
                 this.lastFloater := item, this.sawFloater := true, this.barReturn := false
                 this.bar.Raise()
-                this.SyncPositions()
-                for it in this.floaters
-                    this.SyncBadge(it)
                 return
             }
         }
@@ -644,9 +645,9 @@ class DialogTerminal {
             return
         for item in this.floaters
             if Win32.IsWindow(item.hwnd)
-                Win32.TopMost(item.hwnd)
+                this.RaiseFloater(item)
         if this.lastFloater && Win32.IsWindow(this.lastFloater.hwnd)
-            Win32.TopMost(this.lastFloater.hwnd)
+            this.RaiseFloater(this.lastFloater)
     }
 
     SyncPositions() {
@@ -838,13 +839,29 @@ class DialogTerminal {
     SyncBadge(item) {
         if !item.badge || !Win32.IsWindow(item.hwnd)
             return
-        rect := Buffer(16), DllCall("GetClientRect", "ptr", item.hwnd, "ptr", rect)
+        if this.floatersHidden || !Win32.IsVisible(item.hwnd) || Win32.Iconic(item.hwnd) {
+            item.badge.Hide()
+            return
+        }
+        if !item.badge.Alive()
+            item.badge := Badge(this.ItemLabel(item), item.hwnd, this.scale)
+        rect := Buffer(16)
         pt := Buffer(8), NumPut("int", 0, "int", 0, pt)
-        DllCall("ClientToScreen", "ptr", item.hwnd, "ptr", pt)
+        if !DllCall("GetClientRect", "ptr", item.hwnd, "ptr", rect)
+            || !DllCall("ClientToScreen", "ptr", item.hwnd, "ptr", pt)
+            return
         x := NumGet(pt, 0, "int") + NumGet(rect, 8, "int") - item.badge.w
         y := NumGet(pt, 4, "int") + NumGet(rect, 12, "int") - item.badge.h
         if x != item.badge.x || y != item.badge.y
             item.badge.MoveTo(x, y)
+        if !Win32.IsVisible(item.badge.Alive())
+            item.badge.Show()
+        item.badge.Raise()
+    }
+
+    RaiseFloater(item) {
+        Win32.TopMost(item.hwnd)
+        this.SyncBadge(item)
     }
 
     FloaterCovered(hwnd) {
@@ -983,7 +1000,7 @@ class DialogTerminal {
         if Win32.Fg() = hwnd {
             this.lastFloater := item
             this.barReturn := false
-            Win32.TopMost(hwnd)
+            this.RaiseFloater(item)
         }
         this.bar.Raise()
     }
@@ -1075,7 +1092,7 @@ class DialogTerminal {
             try WinActivate "ahk_id " target.hwnd
             if Win32.Fg() = target.hwnd {
                 this.sawFloater := true, this.barReturn := false
-                Win32.TopMost(target.hwnd)
+                this.RaiseFloater(target)
             }
         }
         this.bar.Raise()

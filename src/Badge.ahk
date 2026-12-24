@@ -49,6 +49,7 @@ class Badge {
         try this.gui.Show("NoActivate x" this.x " y" this.y " W" this.w " H" this.h)
         if hwnd && DllCall("IsWindow", "ptr", hwnd)
             try WinSetTransparent(215, "ahk_id " hwnd)
+        this.Raise()
     }
 
     Hide() {
