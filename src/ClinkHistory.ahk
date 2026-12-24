@@ -23,7 +23,53 @@ class ClinkHistory {
 
     Label() {
         label := SubStr(EnvGet("CLINK_HISTORY_LABEL"), 1, 32)
-        return RegExMatch(label, "^[a-zA-Z0-9]+$") ? label : ""
+        return RegExMatch(label, "^[a-zA-Z0-9]+$") ? "-" label : ""
+    }
+
+    FindExe() {
+        dirs := []
+        for root in ["HKCU", "HKLM"] {
+            try {
+                autorun := RegRead(root "\Software\Microsoft\Command Processor", "AutoRun", "")
+                if RegExMatch(autorun, 'i)"([^"]*[/\\]clink(?:_x(?:64|86))?\.(?:bat|exe))"', &m) {
+                    SplitPath this.Expand(m[1], false), , &dir
+                    dirs.Push(dir)
+                }
+            }
+        }
+        for dir in [EnvGet("ProgramFiles(x86)"), EnvGet("ProgramFiles"), EnvGet("LOCALAPPDATA")]
+            dirs.Push(dir "\clink")
+        for dir in StrSplit(EnvGet("PATH"), ";")
+            dirs.Push(Trim(dir, '"'))
+        for dir in dirs
+            for name in ["clink_x64.exe", "clink_x86.exe", "clink.exe"]
+                if FileExist(dir "\" name)
+                    return dir "\" name
+        return ""
+    }
+
+    Quote(arg) {
+        arg := RegExReplace(arg, '(\\*)"', '$1$1\"')
+        return '"' RegExReplace(arg, '(\\+)$', '$1$1') '"'
+    }
+
+    Add(command) {
+        if !this.enabled || command = "" || RegExMatch(command, "[`r`n]")
+            return 0
+        exe := this.FindExe()
+        if exe = ""
+            return 0
+        SplitPath this.path, , &profile
+        try {
+            Run this.Quote(exe) " --profile " this.Quote(profile) " history add " this.Quote(command), , "Hide", &pid
+            items := [command]
+            for line in this.items
+                if StrCompare(line, command, false) != 0 && items.Length < 25000
+                    items.Push(line)
+            this.items := items
+            return pid
+        }
+        return 0
     }
 
     Expand(path, autorun) {

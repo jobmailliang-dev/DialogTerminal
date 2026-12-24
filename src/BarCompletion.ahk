@@ -1,15 +1,15 @@
 ; Copyright (C) 2026 lei.liang
 #Requires AutoHotkey v2.0
+#Include %A_LineFile%\..\PathCompletion.ahk
 
 class BarCompletion {
     __New(bar) {
         this.bar := bar, this.history := ClinkHistory(), this.matches := [], this.ghost := "", this.raw := ""
         this.composing := false, this.dismissed := false, this.swallowTab := false
+        this.paths := PathCompletion(ObjBindMethod(this, "PathsReady")), this.openRequested := false
         this.updateFn := ObjBindMethod(this, "Update"), this.refreshFn := ObjBindMethod(this, "Refresh"), this.font := 0
-        if this.history.enabled {
-            this.font := DllCall("CreateFontW", "int", -Round(14 * bar.scale), "int", 0, "int", 0, "int", 0, "int", 400, "int", 0, "int", 0, "int", 0, "uint", 1, "uint", 0, "uint", 0, "uint", 5, "uint", 0, "wstr", "Microsoft YaHei UI", "ptr")
-            SetTimer this.refreshFn, 1500
-        }
+        this.font := DllCall("CreateFontW", "int", -Round(14 * bar.scale), "int", 0, "int", 0, "int", 0, "int", 400, "int", 0, "int", 0, "int", 0, "uint", 1, "uint", 0, "uint", 0, "uint", 5, "uint", 0, "wstr", "Microsoft YaHei UI", "ptr")
+        SetTimer this.refreshFn, 1500
     }
 
     Refresh() {
@@ -19,8 +19,6 @@ class BarCompletion {
     }
 
     Schedule(changed := false) {
-        if !this.history.enabled
-            return
         if changed {
             this.dismissed := false
             if !this.IsList()
@@ -35,35 +33,69 @@ class BarCompletion {
             return 0
         sel := Buffer(8, 0)
         CommandBar.SM(this.bar.editHwnd, 0x0434, 0, sel.Ptr)
-        if NumGet(sel, 0, "int") != StrLen(raw) || NumGet(sel, 4, "int") != StrLen(raw)
+        caret := NumGet(sel, 0, "int")
+        if caret != NumGet(sel, 4, "int") || (caret != StrLen(raw) && !(caret = StrLen(raw) - 1 && SubStr(raw, -1) = Chr(34)))
             return 0
         head := "", query := raw
         if RegExMatch(raw, "^(\s*@[^\s@]+[ `t]+)(.*)$", &m)
             head := m[1], query := m[2]
         else if RegExMatch(raw, "^\s*@")
             return 0
-        return {raw: raw, head: head, query: query}
+        if caret != StrLen(raw) && !this.paths.Parse(query)
+            return 0
+        return {raw: raw, head: head, query: query, caret: caret}
+    }
+
+    GetMatches(ctx, limit := 80) {
+        matches := this.paths.Match(ctx.query, limit), seen := Map()
+        seen.CaseSense := false
+        for text in matches
+            seen[text] := true
+        if this.history.enabled && ctx.caret = StrLen(ctx.raw)
+            for text in this.history.Match(ctx.query, limit, true) {
+                if matches.Length >= limit
+                    break
+                if !seen.Has(text)
+                    matches.Push(text), seen[text] := true
+            }
+        return matches
+    }
+
+    PathsReady() {
+        requested := this.openRequested
+        this.Update()
+        if requested && !this.IsList() && !this.dismissed && this.Context()
+            this.Open()
     }
 
     Update() {
-        if !this.history.enabled || this.dismissed || !(ctx := this.Context()) || (this.bar.SuggestActive() && !this.IsList()) {
+        if this.dismissed || !(ctx := this.Context()) || (this.bar.SuggestActive() && !this.IsList()) {
             this.Hide()
             return
         }
         if this.IsList() {
-            if ctx.raw = this.raw
-                return
-            this.raw := ctx.raw, this.head := ctx.head, this.matches := this.history.Match(ctx.query, 80, true)
+            idx := ctx.raw = this.raw ? this.bar.SuggestIndex() : 1
+            selected := ctx.raw = this.raw ? this.bar.SuggestLabel() : ""
+            this.raw := ctx.raw, this.head := ctx.head, this.matches := this.GetMatches(ctx)
+            if selected != ""
+                for i, text in this.matches
+                    if StrCompare(text, selected, true) = 0 {
+                        idx := i
+                        break
+                    }
             this.SetGhost("")
             if this.matches.Length
-                this.bar.ShowSuggest(this.matches, 1, "history")
-            else
+                this.bar.ShowSuggest(this.matches, idx, "history")
+            else {
+                pending := this.paths.pending
                 this.Hide()
+                this.openRequested := pending
+            }
             return
         }
-        this.raw := ctx.raw, this.head := ctx.head, this.matches := this.history.Match(ctx.query, 80, true)
+        this.raw := ctx.raw, this.head := ctx.head, this.matches := this.GetMatches(ctx)
         suffix := ""
-        if ctx.query != "" && this.matches.Length && InStr(this.matches[1], ctx.query, false) = 1
+        if ctx.caret = StrLen(ctx.raw) && ctx.query != "" && this.matches.Length && InStr(this.matches[1], ctx.query, false) = 1
             suffix := SubStr(this.matches[1], StrLen(ctx.query) + 1)
         this.SetGhost(suffix)
     }
@@ -79,24 +111,27 @@ class BarCompletion {
     IsList() => this.bar.suggestOpen && this.bar.suggestKind = "history"
 
     WantsTab() {
-        if !this.history.enabled || this.composing || !(ctx := this.Context())
+        if this.composing || !(ctx := this.Context())
             return false
         if this.bar.SuggestActive()
             return this.IsList()
-        return this.history.Match(ctx.query, 1, true).Length > 0
+        return this.GetMatches(ctx, 1).Length > 0 || this.paths.pending
     }
 
     Open() {
-        if !this.history.enabled || !(ctx := this.Context())
+        if !(ctx := this.Context())
             return false
         if this.bar.SuggestActive() && !this.IsList()
             return false
         this.dismissed := false
+        this.openRequested := true
         this.Update()
         if !this.matches.Length
-            this.matches := this.history.Match(ctx.query, 80, true)
-        if !this.matches.Length
-            return false
+            this.matches := this.GetMatches(ctx)
+        if !this.matches.Length {
+            this.openRequested := this.paths.pending
+            return this.paths.pending
+        }
         this.raw := ctx.raw, this.head := ctx.head
         this.bar.ShowSuggest(this.matches, 1, "history")
         return true
@@ -120,10 +155,20 @@ class BarCompletion {
         this.Hide()
         this.bar.SelectRange(0, StrLen(ctx.raw))
         this.bar.ReplaceSelection(text)
+        if RegExMatch(text, '\\"$')
+            this.bar.SelectRange(StrLen(text) - 1, StrLen(text) - 1)
         return true
     }
 
+    Remember(raw) {
+        query := RegExReplace(raw, "^\s*@[^\s@]+[ \t]+")
+        if this.paths.Parse(query)
+            return this.history.Add(query)
+        return 0
+    }
+
     Hide(dismiss := false) {
+        this.openRequested := false
         if dismiss
             this.dismissed := true
         this.SetGhost("")
@@ -152,7 +197,7 @@ class BarCompletion {
             if (wp = 0x27 || wp = 0x23) && !shift && !alt && (!ctrl || wp = 0x27)
                 if this.Accept(0, ctrl)
                     return true
-            if wp = 0x1B && (this.ghost != "" || this.IsList()) {
+            if wp = 0x1B && (this.ghost != "" || this.IsList() || this.openRequested) {
                 this.Hide(true)
                 return true
             }
@@ -185,6 +230,7 @@ class BarCompletion {
         this.bar.focused := false, this.history.enabled := false
         SetTimer this.updateFn, 0
         SetTimer this.refreshFn, 0
+        this.paths.Destroy()
         if this.font
             DllCall("DeleteObject", "ptr", this.font)
     }

@@ -14,7 +14,6 @@
 #Include src\Terminals.ahk
 #Include src\Layout.ahk
 #Include src\ScrollPanel.ahk
-#Include src\Badge.ahk
 #Include src\ClinkHistory.ahk
 #Include src\BarCompletion.ahk
 #Include src\CommandBar.ahk

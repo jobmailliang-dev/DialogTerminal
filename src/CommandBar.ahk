@@ -7,22 +7,22 @@ class CommandBar {
         this.focused := false, this.updating := false, this.suggestOpen := false, this.suggestLabels := [], this.suggestIdx := 0, this.suggestKind := ""
         this.changeFn := "", this.suggestChangeFn := "", this.suggestPickFn := "", this.suggestGui := "", this.suggestLb := "", this.suggestLbHwnd := 0, this.oldProc := 0, this.parentCb := 0, this.editOldProc := 0, this.editCb := 0, this.swallowBack := false, this.hadAt := false, this.lastText := "", this.resizeFn := ""
         this.w := Round(Config.BarWidth * s), this.lines := 1
-        this.padTop := Round(10 * s), this.padBottom := Round(8 * s), this.footGap := Round(4 * s), this.footerH := Round(16 * s)
-        this.lineH := Round(22 * s), this.padL := Round(14 * s), this.padR := Round(14 * s), this.iconSize := Round(22 * s), this.iconGap := Round(10 * s)
+        this.scrollFn := ObjBindMethod(this, "RestoreScroll")
+        this.padTop := Round(8 * s), this.padBottom := Round(12 * s), this.footGap := Round(4 * s), this.footerH := Round(14 * s)
+        this.lineH := Round(22 * s), this.padL := Round(16 * s), this.padR := Round(16 * s), this.iconSize := Round(18 * s), this.iconGap := Round(10 * s)
         this.ex := this.padL + this.iconSize + this.iconGap, this.ew := this.w - this.ex - this.padR
         this.h := this.HeightFor(1)
         this.cBg := CommandBar.Ref(Config.BarColor), this.cText := CommandBar.Ref(Config.BarText)
         this.cAccent := CommandBar.Ref(Config.BarAccent), this.cMuted := CommandBar.Ref(Config.BarMuted)
         this.bgBrush := DllCall("CreateSolidBrush", "uint", this.cBg, "ptr")
-        this.iconBrush := DllCall("CreateSolidBrush", "uint", this.cAccent, "ptr")
-        this.iconFont := DllCall("CreateFontW", "int", -Round(13 * s), "int", 0, "int", 0, "int", 0, "int", 700, "int", 0, "int", 0, "int", 0, "uint", 1, "uint", 0, "uint", 0, "uint", 5, "uint", 0, "wstr", "Segoe UI Symbol", "ptr")
-        this.footFont := DllCall("CreateFontW", "int", -Round(8.5 * s), "int", 0, "int", 0, "int", 0, "int", 400, "int", 0, "int", 0, "int", 0, "uint", 1, "uint", 0, "uint", 0, "uint", 5, "uint", 0, "wstr", "Microsoft YaHei UI", "ptr")
+        this.inputBrush := DllCall("CreateSolidBrush", "uint", CommandBar.Ref(Config.BarInputColor), "ptr")
+        this.selectionBrush := DllCall("CreateSolidBrush", "uint", CommandBar.Ref(Config.BarSelection), "ptr")
+        this.footFont := DllCall("CreateFontW", "int", -Round(10.5 * s), "int", 0, "int", 0, "int", 0, "int", 400, "int", 0, "int", 0, "int", 0, "uint", 1, "uint", 0, "uint", 0, "uint", 5, "uint", 0, "wstr", "Microsoft YaHei UI", "ptr")
         g := Gui("+AlwaysOnTop -Caption +ToolWindow -DPIScale", Config.Name "Bar")
         g.BackColor := Config.BarColor
         g.MarginX := 0, g.MarginY := 0
         this.gui := g, this.hwnd := g.Hwnd
-        corner := Buffer(4), NumPut("int", 2, corner)
-        DllCall("dwmapi\DwmSetWindowAttribute", "ptr", this.hwnd, "uint", 33, "ptr", corner, "uint", 4)
+        try DllCall("dwmapi\DwmSetWindowAttribute", "ptr", this.hwnd, "uint", 2, "int*", 1, "uint", 4)
         this.editHwnd := this.CreateRichEdit(g.Hwnd, this.ex, this.padTop, this.ew, this.lineH)
         ole := Buffer(A_PtrSize, 0)
         this.textDoc := 0
@@ -30,8 +30,8 @@ class CommandBar {
             try this.textDoc := ComObjQuery(NumGet(ole, "ptr"), "{8CC497C0-A1DF-11CE-8098-00AA0047BE5D}")
             ObjRelease(NumGet(ole, "ptr"))
         }
-        g.SetFont("s" Round(10.5 * s), "Microsoft YaHei UI")
-        this.placeholder := g.AddText("x" this.ex " y" this.padTop " w" this.ew " h" this.lineH " 0x200 0x100 c" Config.BarMuted, "向浮窗发送消息或命令，输入 @ 选择浮窗…")
+        g.SetFont("s10.5", "Microsoft YaHei UI")
+        this.placeholder := g.AddText("x" this.ex " y" this.padTop " w" this.ew " h" this.lineH " 0x200 0x100 c" Config.BarMuted, "输入命令或消息，@ 选择浮窗")
         this.placeholder.OnEvent("Click", (*) => this.Focus())
         this.onPaint := ObjBindMethod(this, "Paint")
         this.onColor := ObjBindMethod(this, "CtlColor")
@@ -39,6 +39,8 @@ class CommandBar {
         OnMessage(0x000F, this.onPaint)
         OnMessage(0x0133, this.onColor)
         OnMessage(0x0138, this.onColor)
+        this.onDrawSuggest := ObjBindMethod(this, "DrawSuggest")
+        OnMessage(0x002B, this.onDrawSuggest)
         this.parentCb := CallbackCreate(this.onCmd, "Fast", 4)
         this.oldProc := DllCall("SetWindowLongPtrW", "ptr", this.hwnd, "int", -4, "ptr", this.parentCb, "ptr")
         this.onEdit := ObjBindMethod(this, "EditMessage")
@@ -70,7 +72,7 @@ class CommandBar {
             , "int", x, "int", y, "int", w, "int", h, "ptr", parent, "ptr", 0, "ptr", hMod, "ptr", 0, "ptr")
         CommandBar.SM(hwnd, 0x045A, 1, 0)
         CommandBar.SM(hwnd, 0x0445, 0, 0x00000001)
-        CommandBar.SM(hwnd, 0x0443, 0, this.cBg)
+        CommandBar.SM(hwnd, 0x0443, 0, CommandBar.Ref(Config.BarInputColor))
         CommandBar.SM(hwnd, 0x00C5, 2000, 0)
         CommandBar.SM(hwnd, 0x00D3, 3, 0)
         return hwnd
@@ -214,6 +216,7 @@ class CommandBar {
         if !this.editHwnd || !Win32.IsWindow(this.editHwnd)
             return
         lines := Max(1, Min(CommandBar.SM(this.editHwnd, 0x00BA, 0, 0), Max(1, Config.BarMaxLines)))
+        SetTimer this.scrollFn, -1
         if lines = this.lines
             return
         this.lines := lines
@@ -221,12 +224,22 @@ class CommandBar {
         eh := lines * this.lineH
         this.placeholder.Move(this.ex, this.padTop, this.ew, eh)
         DllCall("MoveWindow", "ptr", this.editHwnd, "int", this.ex, "int", this.padTop, "int", this.ew, "int", eh, "int", 1)
+        editRect := Buffer(16, 0)
+        NumPut("int", this.ew, editRect, 8), NumPut("int", eh, editRect, 12)
+        CommandBar.SM(this.editHwnd, 0x00B3, 0, editRect.Ptr)
         this.Place()
         this.Invalidate()
         if this.suggestOpen
             this.ShowSuggest(this.suggestLabels, this.suggestIdx, this.suggestKind)
         if this.resizeFn
             this.resizeFn.Call()
+    }
+
+    RestoreScroll() {
+        if this.editHwnd && Win32.IsWindow(this.editHwnd) && CommandBar.SM(this.editHwnd, 0x00BA) <= Config.BarMaxLines {
+            origin := Buffer(8, 0)
+            CommandBar.SM(this.editHwnd, 0x04DE, 0, origin.Ptr)
+        }
     }
 
     NewLine() {
@@ -350,39 +363,45 @@ class CommandBar {
         DllCall("GetClientRect", "ptr", hwnd, "ptr", rect)
         rw := NumGet(rect, 8, "int"), rh := NumGet(rect, 12, "int")
         DllCall("FillRect", "ptr", hdc, "ptr", rect, "ptr", this.bgBrush)
-        bw := Max(1, Round((this.focused ? 2 : 1) * this.scale)), inset := bw // 2
-        pen := DllCall("CreatePen", "int", 0, "int", bw, "uint", CommandBar.Ref(this.focused ? Config.BarFocusColor : Config.BarBorder), "ptr")
-        oldPen := DllCall("SelectObject", "ptr", hdc, "ptr", pen, "ptr")
-        oldBr := DllCall("SelectObject", "ptr", hdc, "ptr", DllCall("GetStockObject", "int", 5, "ptr"), "ptr")
-        r := Round(14 * this.scale)
-        DllCall("RoundRect", "ptr", hdc, "int", inset, "int", inset, "int", rw - inset, "int", rh - inset, "int", r * 2, "int", r * 2)
+        inputBottom := this.padTop + this.lines * this.lineH + this.footGap
+        oldPen := DllCall("SelectObject", "ptr", hdc, "ptr", DllCall("GetStockObject", "int", 8, "ptr"), "ptr")
+        oldBr := DllCall("SelectObject", "ptr", hdc, "ptr", this.inputBrush, "ptr")
+        r := Round(10 * this.scale)
+        DllCall("RoundRect", "ptr", hdc, "int", 0, "int", 0, "int", rw, "int", inputBottom, "int", r * 2, "int", r * 2)
         DllCall("SelectObject", "ptr", hdc, "ptr", oldBr, "ptr")
+        DllCall("SelectObject", "ptr", hdc, "ptr", oldPen, "ptr")
+        if this.focused {
+            focusPen := DllCall("CreatePen", "int", 0, "int", 1, "uint", CommandBar.Ref(Config.BarFocusColor), "ptr")
+            oldPen := DllCall("SelectObject", "ptr", hdc, "ptr", focusPen, "ptr")
+            DllCall("MoveToEx", "ptr", hdc, "int", this.padL, "int", inputBottom - 1, "ptr", 0)
+            DllCall("LineTo", "ptr", hdc, "int", rw - this.padR, "int", inputBottom - 1)
+            DllCall("SelectObject", "ptr", hdc, "ptr", oldPen, "ptr")
+            DllCall("DeleteObject", "ptr", focusPen)
+        }
+        ix := this.padL, iz := this.iconSize, iy := this.padTop + (this.lineH - iz) // 2
+        pen := DllCall("CreatePen", "int", 0, "int", Max(1, Round(this.scale)), "uint", this.cMuted, "ptr")
+        oldPen := DllCall("SelectObject", "ptr", hdc, "ptr", pen, "ptr")
+        for points in [[3, 5, 7, 9], [7, 9, 3, 13], [10, 13, 15, 13]] {
+            DllCall("MoveToEx", "ptr", hdc, "int", ix + Round(points[1] * this.scale), "int", iy + Round(points[2] * this.scale), "ptr", 0)
+            DllCall("LineTo", "ptr", hdc, "int", ix + Round(points[3] * this.scale), "int", iy + Round(points[4] * this.scale))
+        }
         DllCall("SelectObject", "ptr", hdc, "ptr", oldPen, "ptr")
         DllCall("DeleteObject", "ptr", pen)
-        ix := this.padL, iz := this.iconSize, iy := this.padTop + (this.lineH - iz) // 2
-        oldBr := DllCall("SelectObject", "ptr", hdc, "ptr", this.iconBrush, "ptr")
-        oldPen := DllCall("SelectObject", "ptr", hdc, "ptr", DllCall("GetStockObject", "int", 8, "ptr"), "ptr")
-        DllCall("Ellipse", "ptr", hdc, "int", ix, "int", iy, "int", ix + iz, "int", iy + iz)
-        DllCall("SelectObject", "ptr", hdc, "ptr", oldPen, "ptr")
-        DllCall("SelectObject", "ptr", hdc, "ptr", oldBr, "ptr")
         DllCall("SetBkMode", "ptr", hdc, "int", 1)
-        DllCall("SetTextColor", "ptr", hdc, "uint", 0xFFFFFF)
-        oldFont := DllCall("SelectObject", "ptr", hdc, "ptr", this.iconFont, "ptr")
-        ir := Buffer(16, 0)
-        NumPut("int", ix - 1, "int", iy, "int", ix + iz + 1, "int", iy + iz, ir)
-        DllCall("DrawTextW", "ptr", hdc, "wstr", "✦", "int", -1, "ptr", ir.Ptr, "uint", 0x25)
-        DllCall("SelectObject", "ptr", hdc, "ptr", this.footFont, "ptr")
+        oldFont := DllCall("SelectObject", "ptr", hdc, "ptr", this.footFont, "ptr")
         fy := rh - this.padBottom - this.footerH, rx := rw - this.padR
         rr := Buffer(16, 0)
-        NumPut("int", rx - Round(100 * this.scale), "int", fy, "int", rx, "int", fy + this.footerH, rr)
+        hint := Settings.HotkeyDisplay(Settings.GetKey("FocusBar")) " 切换"
+        extent := Buffer(8, 0)
+        DllCall("GetTextExtentPoint32W", "ptr", hdc, "wstr", hint, "int", StrLen(hint), "ptr", extent)
+        NumPut("int", rx - NumGet(extent, 0, "int"), "int", fy, "int", rx, "int", fy + this.footerH, rr)
         DllCall("SetTextColor", "ptr", hdc, "uint", this.cMuted)
-        DllCall("DrawTextW", "ptr", hdc, "wstr", "Ctrl+Q 切换", "int", -1, "ptr", rr.Ptr, "uint", 0x26)
+        DllCall("DrawTextW", "ptr", hdc, "wstr", hint, "int", -1, "ptr", rr.Ptr, "uint", 0x826)
         lr := Buffer(16, 0)
-        NumPut("int", this.ex, "int", fy, "int", NumGet(rr, 0, "int") - Round(8 * this.scale), "int", fy + this.footerH, lr)
-        DllCall("SetTextColor", "ptr", hdc, "uint", this.suggestOpen ? this.cAccent : this.cMuted)
+        NumPut("int", this.padL, "int", fy, "int", NumGet(rr, 0, "int") - Round(12 * this.scale), "int", fy + this.footerH, lr)
         left := this.suggestOpen ? (this.suggestKind = "history" ? "↑↓ 选择   Enter/Tab 回填   Esc 取消" : "↑↓ 选择   Enter 确认   Esc 取消")
-            : (this.completion.ghost != "" ? "→ 接受提示   Tab 候选   Enter 发送" : "Enter 发送   Shift+Enter 换行")
-        DllCall("DrawTextW", "ptr", hdc, "wstr", left, "int", -1, "ptr", lr.Ptr, "uint", 0x24)
+            : (this.completion.ghost != "" ? "→ 接受提示 · Tab 候选 · Enter 发送" : "Enter 发送 · Shift+Enter 换行")
+        DllCall("DrawTextW", "ptr", hdc, "wstr", left, "int", -1, "ptr", lr.Ptr, "uint", 0x8824)
         DllCall("SelectObject", "ptr", hdc, "ptr", oldFont, "ptr")
         DllCall("EndPaint", "ptr", hwnd, "ptr", ps)
         return 0
@@ -394,21 +413,52 @@ class CommandBar {
         if lParam != this.placeholder.Hwnd
             return
         DllCall("SetTextColor", "ptr", wParam, "uint", this.cMuted)
-        DllCall("SetBkColor", "ptr", wParam, "uint", this.cBg)
-        return this.bgBrush
+        DllCall("SetBkColor", "ptr", wParam, "uint", CommandBar.Ref(Config.BarInputColor))
+        return this.inputBrush
     }
 
     EnsureSuggest() {
         if IsObject(this.suggestGui)
             return
-        g := Gui("+AlwaysOnTop -Caption +ToolWindow +Border -DPIScale +E0x08000000 +Owner" this.hwnd, Config.Name "Suggest")
+        g := Gui("+AlwaysOnTop -Caption +ToolWindow -DPIScale +E0x08000000 +Owner" this.hwnd, Config.Name "Suggest")
         g.BackColor := Config.BarColor
         g.MarginX := 0, g.MarginY := 0
-        g.SetFont("s" Round(9 * this.scale) " norm", "Microsoft YaHei UI")
-        lb := g.AddListBox("x0 y0 w100 h100", [])
+        try DllCall("dwmapi\DwmSetWindowAttribute", "ptr", g.Hwnd, "uint", 2, "int*", 1, "uint", 4)
+        g.SetFont("s9 norm", "Microsoft YaHei UI")
+        lb := g.AddListBox("x0 y0 w100 h100 +0x50 -Border -E0x200 -Theme", [])
+        CommandBar.SM(lb.Hwnd, 0x01A0, 0, Round(26 * this.scale))
         lb.OnEvent("Change", ObjBindMethod(this, "SuggestChanged"))
         lb.OnEvent("DoubleClick", ObjBindMethod(this, "SuggestDoubleClick"))
         this.suggestGui := g, this.suggestLb := lb, this.suggestLbHwnd := lb.Hwnd
+    }
+
+    DrawSuggest(wParam, lParam, msg, hwnd) {
+        if !IsObject(this.suggestGui) || hwnd != this.suggestGui.Hwnd
+            return
+        handle := NumGet(lParam, A_PtrSize = 8 ? 24 : 20, "ptr")
+        if handle != this.suggestLbHwnd
+            return
+        idx := NumGet(lParam, 8, "uint")
+        dc := NumGet(lParam, A_PtrSize = 8 ? 32 : 24, "ptr")
+        rect := lParam + (A_PtrSize = 8 ? 40 : 28)
+        saved := DllCall("SaveDC", "ptr", dc, "int")
+        DllCall("FillRect", "ptr", dc, "ptr", rect, "ptr", NumGet(lParam, 16, "uint") & 1 ? this.selectionBrush : this.bgBrush)
+        if idx != 0xFFFFFFFF {
+            length := CommandBar.SM(handle, 0x018A, idx)
+            label := Buffer((length + 1) * 2, 0)
+            CommandBar.SM(handle, 0x0189, idx, label.Ptr)
+            DllCall("SelectObject", "ptr", dc, "ptr", CommandBar.SM(handle, 0x0031))
+            DllCall("SetBkMode", "ptr", dc, "int", 1)
+            DllCall("SetTextColor", "ptr", dc, "uint", this.cText)
+            textRect := Buffer(16, 0)
+            DllCall("CopyRect", "ptr", textRect, "ptr", rect)
+            inset := Round(10 * this.scale)
+            NumPut("int", NumGet(textRect, 0, "int") + inset, textRect, 0)
+            NumPut("int", NumGet(textRect, 8, "int") - inset, textRect, 8)
+            DllCall("DrawTextW", "ptr", dc, "ptr", label, "int", -1, "ptr", textRect, "uint", 0x8824)
+        }
+        DllCall("RestoreDC", "ptr", dc, "int", saved)
+        return true
     }
 
     ShowSuggest(labels, idx, kind := "floater") {
@@ -417,24 +467,53 @@ class CommandBar {
             return
         }
         this.EnsureSuggest()
-        this.updating := true
-        lb := this.suggestLb
-        lb.Delete()
-        lb.Add(labels)
+        changed := labels.Length != this.suggestLabels.Length
+        if !changed
+            for i, label in labels
+                if StrCompare(label, this.suggestLabels[i], true) != 0 {
+                    changed := true
+                    break
+                }
         idx := Max(1, Min(idx, labels.Length))
-        lb.Value := idx
-        this.suggestLabels := labels, this.suggestIdx := idx, this.suggestKind := kind
         ih := CommandBar.SM(this.suggestLbHwnd, 0x01A1, 0, 0)
         if !ih
             ih := Round(22 * this.scale)
         rows := Min(labels.Length, kind = "history" ? 12 : 8)
-        sw := this.w, sh := rows * ih + 4
+        pad := Round(6 * this.scale), sw := this.w, sh := rows * ih + pad * 2
         bar := this.Rect()
         work := Win32.MonitorAt(bar.x + bar.w // 2, bar.y + bar.h // 2)
         y := Max(work.top, bar.y - sh - Round(4 * this.scale))
-        this.suggestGui.Show("NoActivate x" bar.x " y" y " w" sw " h" sh)
-        lb.Move(0, 0, sw, sh)
-        this.updating := false
+        this.suggestGui.GetPos(&oldX, &oldY, &oldW, &oldH)
+        this.suggestGui.GetClientPos(, , &clientW, &clientH)
+        if this.suggestOpen && !changed && idx = this.suggestIdx && kind = this.suggestKind
+            && oldX = bar.x && oldY = y && clientW = sw && clientH = sh
+            return
+        this.updating := true
+        lb := this.suggestLb
+        if changed
+            CommandBar.SM(this.suggestLbHwnd, 0x000B, 0)
+        try {
+            if changed {
+                lb.Delete()
+                lb.Add(labels)
+            }
+            if changed || idx != this.suggestIdx
+                lb.Value := idx
+            this.suggestLabels := labels.Clone(), this.suggestIdx := idx, this.suggestKind := kind
+            if !this.suggestOpen || clientW != sw || clientH != sh
+                lb.Move(pad, pad, sw - pad * 2, rows * ih)
+            if !this.suggestOpen
+                this.suggestGui.Show("NoActivate x" bar.x " y" y " w" sw " h" sh)
+            else if oldX != bar.x || oldY != y || clientW != sw || clientH != sh
+                this.suggestGui.Move(bar.x, y, sw + oldW - clientW, sh + oldH - clientH)
+            this.RoundWindow(this.suggestGui.Hwnd, sw, sh)
+        } finally {
+            if changed {
+                CommandBar.SM(this.suggestLbHwnd, 0x000B, 1)
+                DllCall("RedrawWindow", "ptr", this.suggestLbHwnd, "ptr", 0, "ptr", 0, "uint", 0x85)
+            }
+            this.updating := false
+        }
         this.suggestOpen := true
         this.Invalidate()
         this.RaiseSuggest()
@@ -550,9 +629,14 @@ class CommandBar {
             return
         this.x := x, this.y := y
         this.gui.Move(x, y, this.w, this.h)
-        r := Round(14 * this.scale)
-        rgn := DllCall("CreateRoundRectRgn", "int", 0, "int", 0, "int", this.w + 1, "int", this.h + 1, "int", r * 2, "int", r * 2, "ptr")
-        DllCall("SetWindowRgn", "ptr", this.hwnd, "ptr", rgn, "int", 1)
+        this.RoundWindow(this.hwnd, this.w, this.h)
+    }
+
+    RoundWindow(hwnd, w, h) {
+        d := Round(20 * this.scale)
+        rgn := DllCall("CreateRoundRectRgn", "int", 0, "int", 0, "int", w + 1, "int", h + 1, "int", d, "int", d, "ptr")
+        if !DllCall("SetWindowRgn", "ptr", hwnd, "ptr", rgn, "int", 1)
+            DllCall("DeleteObject", "ptr", rgn)
     }
 
     Rect() {
@@ -585,12 +669,14 @@ class CommandBar {
     }
 
     Destroy() {
+        SetTimer this.scrollFn, 0
         try SetTimer this.placeFn, 0
         this.completion.Destroy()
         this.HideSuggest()
         this.textDoc := 0
         for m in [0x000F, 0x0133, 0x0138]
             OnMessage(m, m = 0x000F ? this.onPaint : this.onColor, 0)
+        OnMessage(0x002B, this.onDrawSuggest, 0)
         if this.editOldProc {
             DllCall("SetWindowLongPtrW", "ptr", this.editHwnd, "int", -4, "ptr", this.editOldProc, "ptr")
             this.editOldProc := 0
@@ -611,10 +697,10 @@ class CommandBar {
             try this.suggestGui.Destroy()
         if IsObject(this.gui)
             try this.gui.Destroy()
-        for res in [this.bgBrush, this.iconBrush, this.iconFont, this.footFont]
+        for res in [this.bgBrush, this.inputBrush, this.selectionBrush, this.footFont]
             if res
                 DllCall("DeleteObject", "ptr", res)
-        this.bgBrush := 0, this.iconBrush := 0, this.iconFont := 0, this.footFont := 0
+        this.bgBrush := 0, this.inputBrush := 0, this.selectionBrush := 0, this.footFont := 0
         this.hwnd := 0, this.editHwnd := 0
     }
 }

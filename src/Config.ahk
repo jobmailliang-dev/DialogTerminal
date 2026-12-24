@@ -14,18 +14,17 @@ class Config {
     static FocusGraceMs := 1500
     static ScrollbarWidth := 17
     static ScrollbarGap := 6
-    static BadgeSize := 20
-    static BadgeColor := "1F6FEB"
     static BarWidth := 600
     static BarHeight := 60
     static BarMaxLines := 6
     static BarGap := 8
-    static BarColor := "FFFFFF"
-    static BarText := "1F2328"
-    static BarMuted := "8C959F"
-    static BarAccent := "1F6FEB"
-    static BarBorder := "D0D7DE"
-    static BarFocusColor := "1F6FEB"
+    static BarColor := "F4F4F6"
+    static BarInputColor := "F7F7F9"
+    static BarText := "34343B"
+    static BarMuted := "92929C"
+    static BarAccent := "6757D5"
+    static BarSelection := "E6E6EB"
+    static BarFocusColor := "C6BFE8"
     static Hotkeys := [
         {id: "Toggle", name: "显示/隐藏测试浮窗", key: "^!a", scope: "global"},
         {id: "ResetLayout", name: "智能排布", key: "^!m", scope: "global"},
