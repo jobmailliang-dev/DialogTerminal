@@ -12,7 +12,6 @@
 #Include ..\src\Terminals.ahk
 #Include ..\src\Layout.ahk
 #Include ..\src\ScrollPanel.ahk
-#Include ..\src\Badge.ahk
 #Include ..\src\ClinkHistory.ahk
 #Include ..\src\BarCompletion.ahk
 #Include ..\src\CommandBar.ahk
@@ -119,7 +118,7 @@ RunChecks() {
         manager.HotkeyAction("AddFloater")
         c := second.floaters[2]
         Check(first != second && a.id = 1 && b.id = 2 && c.id = 3, "separated desktops share continuous badge numbers")
-        Check(a.badge.text = "中文窗口" && b.badge.text = "2" && c.badge.text = "3", "badges show the global labels")
+        Check(first.ItemLabel(a) = "中文窗口" && second.ItemLabel(b) = "2" && second.ItemLabel(c) = "3", "global labels survive without badge UI")
         Check(second.ValidateName(b, "中文窗口") != "", "hidden terminals on another desktop reserve Chinese names")
         Check(first.ValidateName(a, "中文窗口") = "", "renaming a terminal to its own name is allowed")
         first.ApplyRename(a, "Worker")
