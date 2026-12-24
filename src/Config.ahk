@@ -12,6 +12,7 @@ class Config {
     static LayoutConfirmMs := 2000
     static WatchInterval := 50
     static FocusGraceMs := 1500
+    static RecallMs := 360
     static ScrollbarWidth := 17
     static ScrollbarGap := 6
     static BarWidth := 600

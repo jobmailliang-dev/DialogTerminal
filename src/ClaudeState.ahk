@@ -43,11 +43,64 @@ class ClaudeState {
     }
 
     static MenuStatus(item, tool) {
+        return this.Tag(this.Status(item, tool))
+    }
+
+    static SuggestStatus(item, tool) {
+        state := this.Status(item, tool)
+        return state = "running" || state = "waiting" || state = "done" || state = "error" ? state : ""
+    }
+
+    static ClearDone(item) {
+        changed := false
+        if !IsObject(item) || !item.HasOwnProp("tabs")
+            return false
+        for tab in item.tabs
+            if tab.id && tab.bound = "claude" && tab.cmd = "claude" && tab.launched && this.Read(tab.id) = "done" {
+                this.Clear(tab.id), changed := true
+            }
+        return changed
+    }
+
+    static Summary(items) {
+        counts := {error: 0, waiting: 0, running: 0, done: 0}, targets := Map(), seen := Map()
+        for item in items {
+            if !item.HasOwnProp("tabs")
+                continue
+            for tab in item.tabs {
+                if !(tab.id && tab.bound = "claude" && tab.cmd = "claude" && tab.launched) || seen.Has(tab.id)
+                    continue
+                seen[tab.id] := true
+                state := this.Read(tab.id), key := state = "idle" ? "" : state
+                if key != "" && counts.HasOwnProp(key) {
+                    counts.%key% := counts.%key% + 1
+                    if !targets.Has(key)
+                        targets[key] := item
+                }
+            }
+        }
+        for key in ["error", "waiting", "running", "done"]
+            if counts.%key% > 0
+                return {state: key, target: targets[key], counts: counts, text: this.SummaryText(counts, key)}
+        return {state: "idle", target: 0, counts: counts, text: "暂无任务状态"}
+    }
+
+    static SummaryText(counts, top) {
+        text := ""
+        for pair in [["error", "失败"], ["waiting", "等待确认"], ["running", "执行中"], ["done", "已完成"]] {
+            n := counts.%pair[1]%
+            if n
+                text .= (text != "" ? " · " : "") n " 个" pair[2]
+        }
+        return top = "done" ? text "，待查看" : text
+    }
+
+    static Status(item, tool) {
         if !IsObject(tool) || tool[2] != "claude"
             return ""
         for tab in item.tabs
             if tab.id && tab.bound = "claude" && tab.cmd = "claude" && tab.launched
-                return this.Tag(this.Read(tab.id))
+                return this.Read(tab.id)
         return ""
     }
 

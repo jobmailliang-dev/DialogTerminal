@@ -8,17 +8,34 @@ class CommandBar {
         this.suggestStatuses := [], this.suggestStatusFn := 0
         this.statusRefreshFn := ObjBindMethod(this, "RefreshSuggestStatus")
         this.changeFn := "", this.suggestChangeFn := "", this.suggestPickFn := "", this.suggestGui := "", this.suggestLb := "", this.suggestLbHwnd := 0, this.oldProc := 0, this.parentCb := 0, this.editOldProc := 0, this.editCb := 0, this.swallowBack := false, this.hadAt := false, this.lastText := "", this.resizeFn := ""
-        this.w := Round(Config.BarWidth * s), this.lines := 1
+        this.w := Round(Config.BarWidth * s), this.lines := 1, this.scrollState := "", this.drag := false, this.dragOff := 0
+        this.suggestRows := 0, this.suggestIh := 0, this.suggestPad := 0, this.suggestW := 0, this.suggestScrollState := "", this.suggestDrag := false, this.suggestDragOff := 0
+        this.suggestOldProc := 0, this.suggestLbOldProc := 0, this.suggestCb := 0, this.suggestLbCb := 0
         this.scrollFn := ObjBindMethod(this, "RestoreScroll")
         this.padTop := Round(8 * s), this.padBottom := Round(12 * s), this.footGap := Round(4 * s), this.footerH := Round(14 * s)
         this.lineH := Round(22 * s), this.padL := Round(16 * s), this.padR := Round(16 * s), this.iconSize := Round(18 * s), this.iconGap := Round(10 * s)
-        this.ex := this.padL + this.iconSize + this.iconGap, this.ew := this.w - this.ex - this.padR
+        this.ex := this.padL + this.iconSize + this.iconGap, this.ew := this.w - this.ex - Round(40 * s)
+        this.sbW := Round(4 * s), this.sbX := this.w - Round(40 * s)
+        this.statusSummaryFn := 0, this.statusClickFn := 0
+        this.statusState := "idle", this.statusText := "暂无任务状态"
+        this.statusColor := CommandBar.StatusColor("idle"), this.statusFrom := this.statusColor, this.statusTo := this.statusColor
+        this.statusAnimStart := 0, this.statusAnimating := false, this.statusAnimFn := ObjBindMethod(this, "StepStatusColor")
+        this.statusHover := false, this.tipGui := "", this.tipText := ""
+        this.gdipModule := DllCall("LoadLibraryW", "wstr", "gdiplus.dll", "ptr")
+        this.gdipToken := 0
+        if this.gdipModule {
+            startup := Buffer(A_PtrSize = 8 ? 24 : 16, 0), token := 0
+            NumPut("uint", 1, startup)
+            DllCall("gdiplus\GdiplusStartup", "ptr*", &token, "ptr", startup, "ptr", 0)
+            this.gdipToken := token
+        }
         this.h := this.HeightFor(1)
         this.cBg := CommandBar.Ref(Config.BarColor), this.cText := CommandBar.Ref(Config.BarText)
         this.cAccent := CommandBar.Ref(Config.BarAccent), this.cMuted := CommandBar.Ref(Config.BarMuted)
         this.bgBrush := DllCall("CreateSolidBrush", "uint", this.cBg, "ptr")
         this.inputBrush := DllCall("CreateSolidBrush", "uint", CommandBar.Ref(Config.BarInputColor), "ptr")
         this.selectionBrush := DllCall("CreateSolidBrush", "uint", CommandBar.Ref(Config.BarSelection), "ptr")
+        this.thumbBrush := DllCall("CreateSolidBrush", "uint", this.cMuted, "ptr")
         this.footFont := DllCall("CreateFontW", "int", -Round(10.5 * s), "int", 0, "int", 0, "int", 0, "int", 400, "int", 0, "int", 0, "int", 0, "uint", 1, "uint", 0, "uint", 0, "uint", 5, "uint", 0, "wstr", "Microsoft YaHei UI", "ptr")
         g := Gui("+AlwaysOnTop -Caption +ToolWindow -DPIScale", Config.Name "Bar")
         g.BackColor := Config.BarColor
@@ -55,6 +72,26 @@ class CommandBar {
         this.placeFn := ObjBindMethod(this, "Place")
         this.Place()
         SetTimer this.placeFn, 1500
+        SetTimer this.statusRefreshFn, 300
+    }
+
+    static StatusPalette(state) {
+        switch state {
+            case "error": return "DC2626"
+            case "waiting": return "D97706"
+            case "running": return "2563EB"
+            case "done": return "16A34A"
+        }
+        return "B8BBC4"
+    }
+
+    static StatusColor(state) => Integer("0x" CommandBar.StatusPalette(state))
+
+    static AnimationsEnabled() {
+        enabled := 1
+        if !DllCall("SystemParametersInfoW", "uint", 0x1042, "uint", 0, "int*", &enabled, "uint", 0)
+            return true
+        return enabled != 0
     }
 
     static Ref(hex) {
@@ -95,6 +132,8 @@ class CommandBar {
             return 0
         }
         result := DllCall("CallWindowProcW", "ptr", this.editOldProc, "ptr", hwnd, "uint", msg, "ptr", wParam, "ptr", lParam, "ptr")
+        if msg = 0x0115 || msg = 0x020A || msg = 0x0201 || (msg = 0x0100 && wParam >= 0x21 && wParam <= 0x28)
+            this.UpdateScrollbar()
         if this.HasOwnProp("completion") {
             if msg = 0x0087 && wParam = 9 && this.completion.WantsTab()
                 result |= 2
@@ -165,6 +204,25 @@ class CommandBar {
     }
 
     Command(hwnd, msg, wParam, lParam) {
+        if msg = 0x0201 {
+            if this.StatusHit(lParam) {
+                this.ClickStatus()
+                return 0
+            }
+            if this.ScrollPress(lParam)
+                return 0
+        }
+        if (msg = 0x0200 || msg = 0x0202) && this.drag {
+            if msg = 0x0200
+                this.ScrollTo(((lParam >> 16) & 0xFFFF) - this.dragOff)
+            else
+                this.drag := false, DllCall("ReleaseCapture")
+            return 0
+        }
+        if msg = 0x0200 && !this.drag
+            this.UpdateStatusHover(this.StatusHit(lParam))
+        else if msg = 0x02A3
+            this.UpdateStatusHover(false)
         if msg = 0x0111 && hwnd = this.hwnd && lParam = this.editHwnd {
             code := (wParam >> 16) & 0xFFFF
             if code = 0x0300 || code = 0x0400 {
@@ -188,6 +246,7 @@ class CommandBar {
 
     OnLoseFocus(*) {
         this.focused := false
+        this.UpdateStatusHover(false)
         this.completion.Hide()
         this.HideSuggest()
         this.SyncPlaceholder()
@@ -208,6 +267,7 @@ class CommandBar {
         this.updating := false
         this.hadAt := hasAt
         this.AdjustHeight()
+        this.UpdateScrollbar()
         this.SyncPlaceholder()
         if this.changeFn
             this.changeFn.Call(text)
@@ -241,7 +301,65 @@ class CommandBar {
         if this.editHwnd && Win32.IsWindow(this.editHwnd) && CommandBar.SM(this.editHwnd, 0x00BA) <= Config.BarMaxLines {
             origin := Buffer(8, 0)
             CommandBar.SM(this.editHwnd, 0x04DE, 0, origin.Ptr)
+            this.UpdateScrollbar()
         }
+    }
+
+    ScrollInfo() {
+        if !this.editHwnd || !Win32.IsWindow(this.editHwnd)
+            return 0
+        total := CommandBar.SM(this.editHwnd, 0x00BA)
+        if total <= this.lines
+            return 0
+        first := Min(Max(CommandBar.SM(this.editHwnd, 0x00CE), 0), total - this.lines)
+        return {first: first, total: total}
+    }
+
+    ScrollThumb(info) {
+        h := this.lines * this.lineH
+        th := Max(Round(16 * this.scale), Round(h * this.lines / info.total))
+        ty := this.padTop + Round((h - th) * info.first / (info.total - this.lines))
+        return {h: h, th: th, ty: ty}
+    }
+
+    UpdateScrollbar() {
+        info := this.ScrollInfo()
+        state := info ? info.first "|" info.total : ""
+        if state = this.scrollState
+            return
+        this.scrollState := state
+        this.Invalidate()
+    }
+
+    ScrollTo(y) {
+        info := this.ScrollInfo()
+        if !info
+            return
+        g := this.ScrollThumb(info)
+        pos := Max(0, Min(y - this.padTop, g.h - g.th))
+        target := Round(pos / (g.h - g.th) * (info.total - this.lines))
+        if target != info.first
+            CommandBar.SM(this.editHwnd, 0x00B6, 0, target - info.first)
+        this.UpdateScrollbar()
+    }
+
+    ScrollPress(lParam) {
+        info := this.ScrollInfo()
+        if !info
+            return false
+        x := lParam & 0xFFFF, y := (lParam >> 16) & 0xFFFF, slop := Round(2 * this.scale)
+        if x < this.sbX - slop || x > this.sbX + this.sbW + slop
+            return false
+        g := this.ScrollThumb(info)
+        if y < this.padTop || y > this.padTop + g.h
+            return false
+        if y >= g.ty && y <= g.ty + g.th
+            this.dragOff := y - g.ty
+        else
+            this.dragOff := Min(g.th // 2, y - this.padTop), this.ScrollTo(y - this.dragOff)
+        this.drag := true
+        DllCall("SetCapture", "ptr", this.hwnd)
+        return true
     }
 
     NewLine() {
@@ -278,10 +396,157 @@ class CommandBar {
         this.suggestStatusFn := fn
     }
 
+    OnStatusSummary(fn) {
+        this.statusSummaryFn := fn
+    }
+
+    OnStatusClick(fn) {
+        this.statusClickFn := fn
+    }
+
+    RefreshStatusLight() {
+        if this.statusSummaryFn && this.hwnd && Win32.IsWindow(this.hwnd)
+            this.ApplySummary(this.statusSummaryFn.Call())
+    }
+
+    ApplySummary(summary) {
+        state := IsObject(summary) && summary.HasOwnProp("state") ? summary.state : "idle"
+        text := IsObject(summary) && summary.HasOwnProp("text") ? summary.text : "暂无任务状态"
+        changed := text != this.statusText
+        this.statusText := text
+        if state != this.statusState {
+            this.statusState := state
+            this.StartStatusColor(CommandBar.StatusColor(state))
+        }
+        if changed && this.statusHover
+            this.ShowStatusTip()
+    }
+
+    StartStatusColor(to) {
+        from := this.statusColor
+        if to = from
+            return
+        if !CommandBar.AnimationsEnabled() {
+            SetTimer this.statusAnimFn, 0
+            this.statusAnimating := false, this.statusColor := to
+            this.InvalidateStatusArea()
+            return
+        }
+        this.statusFrom := from, this.statusTo := to, this.statusAnimStart := A_TickCount
+        if !this.statusAnimating {
+            this.statusAnimating := true
+            SetTimer this.statusAnimFn, 15
+        }
+    }
+
+    StepStatusColor() {
+        t := (A_TickCount - this.statusAnimStart) / 150
+        if t >= 1 {
+            this.statusColor := this.statusTo, this.statusAnimating := false
+            SetTimer this.statusAnimFn, 0
+        } else {
+            k := t * t * (3 - 2 * t)
+            r := ((this.statusFrom >> 16) & 255) + (((this.statusTo >> 16) & 255) - ((this.statusFrom >> 16) & 255)) * k
+            g := ((this.statusFrom >> 8) & 255) + (((this.statusTo >> 8) & 255) - ((this.statusFrom >> 8) & 255)) * k
+            b := (this.statusFrom & 255) + ((this.statusTo & 255) - (this.statusFrom & 255)) * k
+            this.statusColor := (Round(r) << 16) | (Round(g) << 8) | Round(b)
+        }
+        this.InvalidateStatusArea()
+    }
+
+    StatusCenter() {
+        return {x: this.w - Round(20 * this.scale), y: this.padTop + this.lineH // 2}
+    }
+
+    StatusHit(lParam) {
+        x := lParam & 0xFFFF, y := (lParam >> 16) & 0xFFFF
+        c := this.StatusCenter(), half := Round(12 * this.scale)
+        return Abs(x - c.x) <= half && Abs(y - c.y) <= half
+    }
+
+    ClickStatus() {
+        this.UpdateStatusHover(false)
+        if this.statusClickFn
+            this.statusClickFn.Call()
+        if Win32.IsWindow(this.editHwnd) && Win32.Fg() = this.hwnd
+            DllCall("SetFocus", "ptr", this.editHwnd)
+    }
+
+    UpdateStatusHover(hover) {
+        if hover = this.statusHover
+            return
+        this.statusHover := hover
+        if hover {
+            this.ShowStatusTip()
+            track := Buffer(A_PtrSize = 8 ? 24 : 16, 0)
+            NumPut("uint", track.Size, "uint", 2, "ptr", this.hwnd, track)
+            DllCall("TrackMouseEvent", "ptr", track)
+        } else if IsObject(this.tipGui)
+            try this.tipGui.Hide()
+    }
+
+    ShowStatusTip() {
+        text := this.statusText != "" ? this.statusText : "暂无任务状态"
+        if !IsObject(this.tipGui) {
+            g := Gui("+AlwaysOnTop -Caption +ToolWindow -DPIScale +E0x08000000 +Owner" this.hwnd, Config.Name "StatusTip")
+            g.BackColor := "34343B"
+            g.MarginX := 0, g.MarginY := 0
+            g.SetFont("s9.5", "Microsoft YaHei UI")
+            this.tipText := g.AddText("x0 y0 cF4F4F6", text)
+            this.tipGui := g
+        } else
+            this.tipText.Value := text
+        font := SendMessage(0x0031, 0, 0, this.tipText.Hwnd)
+        hdc := DllCall("GetDC", "ptr", this.tipText.Hwnd, "ptr")
+        old := DllCall("SelectObject", "ptr", hdc, "ptr", font, "ptr")
+        ext := Buffer(8, 0)
+        DllCall("GetTextExtentPoint32W", "ptr", hdc, "wstr", text, "int", StrLen(text), "ptr", ext)
+        DllCall("SelectObject", "ptr", hdc, "ptr", old, "ptr")
+        DllCall("ReleaseDC", "ptr", this.tipText.Hwnd, "ptr", hdc)
+        s := this.scale, tw := NumGet(ext, 0, "int") + Round(20 * s), th := Round(28 * s)
+        bar := this.Rect(), c := this.StatusCenter()
+        cx := bar.x + c.x
+        work := Win32.MonitorAt(cx, bar.y + bar.h // 2)
+        x := Max(work.left + Round(4 * s), Min(cx - tw // 2, work.right - tw - Round(4 * s)))
+        y := Max(work.top + Round(4 * s), bar.y - th - Round(8 * s))
+        this.tipGui.Show("NoActivate x" x " y" y " w" tw " h" th)
+        thText := NumGet(ext, 4, "int")
+        this.tipText.Move(Round(10 * s), (th - thText) // 2, tw - Round(20 * s), thText)
+        d := Round(12 * s)
+        rgn := DllCall("CreateRoundRectRgn", "int", 0, "int", 0, "int", tw + 1, "int", th + 1, "int", d, "int", d, "ptr")
+        if !DllCall("SetWindowRgn", "ptr", this.tipGui.Hwnd, "ptr", rgn, "int", 1)
+            DllCall("DeleteObject", "ptr", rgn)
+    }
+
+    InvalidateStatusArea() {
+        if !this.hwnd || !Win32.IsWindow(this.hwnd)
+            return
+        c := this.StatusCenter(), half := Round(12 * this.scale)
+        rect := Buffer(16)
+        NumPut("int", c.x - half, "int", c.y - half, "int", c.x + half, "int", c.y + half, rect)
+        DllCall("InvalidateRect", "ptr", this.hwnd, "ptr", rect.Ptr, "int", 0)
+    }
+
+    DrawStatusDot(dc, x, y, size) {
+        if !this.gdipToken
+            return
+        graphics := 0, brush := 0
+        if DllCall("gdiplus\GdipCreateFromHDC", "ptr", dc, "ptr*", &graphics) != 0
+            return
+        DllCall("gdiplus\GdipSetSmoothingMode", "ptr", graphics, "int", 4)
+        if DllCall("gdiplus\GdipCreateSolidFill", "uint", 0xFF000000 | this.statusColor, "ptr*", &brush) = 0 {
+            DllCall("gdiplus\GdipFillEllipse", "ptr", graphics, "ptr", brush, "float", x, "float", y, "float", size, "float", size)
+            DllCall("gdiplus\GdipDeleteBrush", "ptr", brush)
+        }
+        DllCall("gdiplus\GdipDeleteGraphics", "ptr", graphics)
+    }
+
     RefreshSuggestStatus() {
+        if this.statusSummaryFn && this.hwnd && Win32.IsWindow(this.hwnd) && Win32.IsVisible(this.hwnd)
+            this.ApplySummary(this.statusSummaryFn.Call())
         if !this.suggestOpen || this.suggestKind != "floater" || !this.suggestStatusFn
             return
-        for idx in this.suggestLabels {
+        for idx, label in this.suggestLabels {
             status := this.suggestStatusFn.Call(idx)
             if idx <= this.suggestStatuses.Length && status = this.suggestStatuses[idx]
                 continue
@@ -401,6 +666,8 @@ class CommandBar {
             DllCall("SelectObject", "ptr", hdc, "ptr", oldPen, "ptr")
             DllCall("DeleteObject", "ptr", focusPen)
         }
+        c := this.StatusCenter(), dot := Round(8 * this.scale)
+        this.DrawStatusDot(hdc, c.x - dot / 2, c.y - dot / 2, dot)
         ix := this.padL, iz := this.iconSize, iy := this.padTop + (this.lineH - iz) // 2
         pen := DllCall("CreatePen", "int", 0, "int", Max(1, Round(this.scale)), "uint", this.cMuted, "ptr")
         oldPen := DllCall("SelectObject", "ptr", hdc, "ptr", pen, "ptr")
@@ -410,6 +677,16 @@ class CommandBar {
         }
         DllCall("SelectObject", "ptr", hdc, "ptr", oldPen, "ptr")
         DllCall("DeleteObject", "ptr", pen)
+        if info := this.ScrollInfo() {
+            g := this.ScrollThumb(info)
+            oldBr := DllCall("SelectObject", "ptr", hdc, "ptr", this.selectionBrush, "ptr")
+            oldPen := DllCall("SelectObject", "ptr", hdc, "ptr", DllCall("GetStockObject", "int", 8, "ptr"), "ptr")
+            DllCall("RoundRect", "ptr", hdc, "int", this.sbX, "int", this.padTop, "int", this.sbX + this.sbW, "int", this.padTop + g.h, "int", this.sbW, "int", this.sbW)
+            DllCall("SelectObject", "ptr", hdc, "ptr", this.thumbBrush, "ptr")
+            DllCall("RoundRect", "ptr", hdc, "int", this.sbX, "int", g.ty, "int", this.sbX + this.sbW, "int", g.ty + g.th, "int", this.sbW, "int", this.sbW)
+            DllCall("SelectObject", "ptr", hdc, "ptr", oldBr, "ptr")
+            DllCall("SelectObject", "ptr", hdc, "ptr", oldPen, "ptr")
+        }
         DllCall("SetBkMode", "ptr", hdc, "int", 1)
         oldFont := DllCall("SelectObject", "ptr", hdc, "ptr", this.footFont, "ptr")
         fy := rh - this.padBottom - this.footerH, rx := rw - this.padR
@@ -450,9 +727,231 @@ class CommandBar {
         g.SetFont("s9 norm", "Microsoft YaHei UI")
         lb := g.AddListBox("x0 y0 w100 h100 +0x50 -Border -E0x200 -Theme", [])
         CommandBar.SM(lb.Hwnd, 0x01A0, 0, Round(26 * this.scale))
+        this.StripNativeScrollbar(lb.Hwnd)
         lb.OnEvent("Change", ObjBindMethod(this, "SuggestChanged"))
         lb.OnEvent("DoubleClick", ObjBindMethod(this, "SuggestDoubleClick"))
         this.suggestGui := g, this.suggestLb := lb, this.suggestLbHwnd := lb.Hwnd
+        this.suggestCb := CallbackCreate(ObjBindMethod(this, "SuggestCommand"), "Fast", 4)
+        this.suggestLbCb := CallbackCreate(ObjBindMethod(this, "SuggestListCommand"), "Fast", 4)
+        this.suggestOldProc := DllCall("SetWindowLongPtrW", "ptr", g.Hwnd, "int", -4, "ptr", this.suggestCb, "ptr")
+        this.suggestLbOldProc := DllCall("SetWindowLongPtrW", "ptr", lb.Hwnd, "int", -4, "ptr", this.suggestLbCb, "ptr")
+    }
+
+    StripNativeScrollbar(hwnd) {
+        style := DllCall("GetWindowLongW", "ptr", hwnd, "int", -16, "int")
+        if style & 0x200000 {
+            DllCall("SetWindowLongW", "ptr", hwnd, "int", -16, "int", style & ~0x200000, "int")
+            DllCall("SetWindowPos", "ptr", hwnd, "ptr", 0, "int", 0, "int", 0, "int", 0, "int", 0, "uint", 0x37, "int")
+        }
+    }
+
+    SuggestScrollInfo() {
+        total := this.suggestLabels.Length, rows := this.suggestRows
+        if !IsObject(this.suggestGui) || !rows || total <= rows
+            return 0
+        first := Min(Max(CommandBar.SM(this.suggestLbHwnd, 0x018E), 0), total - rows)
+        return {first: first, total: total, rows: rows}
+    }
+
+    SuggestThumb(info) {
+        h := info.rows * this.suggestIh
+        th := Max(Round(16 * this.scale), Round(h * info.rows / info.total))
+        ty := this.suggestPad + Round((h - th) * info.first / (info.total - info.rows))
+        return {h: h, th: th, ty: ty}
+    }
+
+    UpdateSuggestScroll() {
+        info := this.SuggestScrollInfo()
+        state := info ? info.first "|" info.total : ""
+        if state = this.suggestScrollState
+            return
+        this.suggestScrollState := state
+        if IsObject(this.suggestGui) && Win32.IsWindow(this.suggestGui.Hwnd) {
+            x := this.suggestW - Round(10 * this.scale)
+            rect := Buffer(16)
+            NumPut("int", x - Round(2 * this.scale), "int", 0, "int", this.suggestW
+                , "int", this.suggestPad * 2 + this.suggestRows * this.suggestIh + 1, rect)
+            DllCall("InvalidateRect", "ptr", this.suggestGui.Hwnd, "ptr", rect.Ptr, "int", 0)
+        }
+    }
+
+    SuggestScrollTo(y) {
+        info := this.SuggestScrollInfo()
+        if !info
+            return
+        g := this.SuggestThumb(info)
+        span := g.h - g.th
+        if span <= 0
+            return
+        pos := Max(0, Min(y - this.suggestPad, span))
+        target := Round(pos / span * (info.total - info.rows))
+        if target != info.first
+            CommandBar.SM(this.suggestLbHwnd, 0x0197, target)
+        this.UpdateSuggestScroll()
+    }
+
+    SuggestWheel(wp) {
+        info := this.SuggestScrollInfo()
+        if !info
+            return false
+        delta := (wp >> 16) & 0xFFFF
+        delta := delta > 0x7FFF ? delta - 0x10000 : delta
+        if !delta
+            return false
+        lines := Round(delta / 120) * 3
+        if !lines
+            lines := delta > 0 ? 1 : -1
+        target := Min(Max(info.first - lines, 0), info.total - info.rows)
+        if target != info.first
+            CommandBar.SM(this.suggestLbHwnd, 0x0197, target)
+        this.UpdateSuggestScroll()
+        return true
+    }
+
+    SuggestPress(lParam) {
+        info := this.SuggestScrollInfo()
+        if !info
+            return false
+        x := lParam & 0xFFFF, y := (lParam >> 16) & 0xFFFF, slop := Round(6 * this.scale)
+        sbX := this.suggestW - Round(10 * this.scale)
+        if x < sbX - slop || x > sbX + this.sbW + slop
+            return false
+        g := this.SuggestThumb(info)
+        if y < this.suggestPad || y > this.suggestPad + g.h
+            return false
+        if y >= g.ty && y <= g.ty + g.th
+            this.suggestDragOff := y - g.ty
+        else
+            this.suggestDragOff := Min(g.th // 2, y - this.suggestPad), this.SuggestScrollTo(y - this.suggestDragOff)
+        this.suggestDrag := true
+        DllCall("SetCapture", "ptr", this.suggestGui.Hwnd)
+        return true
+    }
+
+    PaintSuggest(hwnd) {
+        ps := Buffer(72, 0)
+        dc := DllCall("BeginPaint", "ptr", hwnd, "ptr", ps, "ptr")
+        rect := Buffer(16, 0)
+        DllCall("GetClientRect", "ptr", hwnd, "ptr", rect)
+        DllCall("FillRect", "ptr", dc, "ptr", rect, "ptr", this.bgBrush)
+        if info := this.SuggestScrollInfo() {
+            g := this.SuggestThumb(info)
+            sbX := this.suggestW - Round(10 * this.scale)
+            oldBr := DllCall("SelectObject", "ptr", dc, "ptr", this.selectionBrush, "ptr")
+            oldPen := DllCall("SelectObject", "ptr", dc, "ptr", DllCall("GetStockObject", "int", 8, "ptr"), "ptr")
+            DllCall("RoundRect", "ptr", dc, "int", sbX, "int", this.suggestPad, "int", sbX + this.sbW, "int", this.suggestPad + g.h, "int", this.sbW, "int", this.sbW)
+            DllCall("SelectObject", "ptr", dc, "ptr", this.thumbBrush, "ptr")
+            DllCall("RoundRect", "ptr", dc, "int", sbX, "int", g.ty, "int", sbX + this.sbW, "int", g.ty + g.th, "int", this.sbW, "int", this.sbW)
+            DllCall("SelectObject", "ptr", dc, "ptr", oldBr, "ptr")
+            DllCall("SelectObject", "ptr", dc, "ptr", oldPen, "ptr")
+        }
+        DllCall("EndPaint", "ptr", hwnd, "ptr", ps)
+    }
+
+    SuggestCommand(hwnd, msg, wp, lp) {
+        if msg = 0x000F {
+            this.PaintSuggest(hwnd)
+            return 0
+        }
+        if msg = 0x0014
+            return 1
+        if msg = 0x0201 && this.SuggestPress(lp)
+            return 0
+        if (msg = 0x0200 || msg = 0x0202 || msg = 0x0215) && this.suggestDrag {
+            if msg = 0x0200
+                this.SuggestScrollTo(((lp >> 16) & 0xFFFF) - this.suggestDragOff)
+            else {
+                this.suggestDrag := false
+                if msg = 0x0202
+                    DllCall("ReleaseCapture")
+            }
+            return 0
+        }
+        if msg = 0x020A && this.SuggestWheel(wp)
+            return 0
+        return DllCall("CallWindowProcW", "ptr", this.suggestOldProc, "ptr", hwnd, "uint", msg, "ptr", wp, "ptr", lp, "ptr")
+    }
+
+    SuggestListCommand(hwnd, msg, wp, lp) {
+        if msg = 0x020A && this.SuggestWheel(wp)
+            return 0
+        return DllCall("CallWindowProcW", "ptr", this.suggestLbOldProc, "ptr", hwnd, "uint", msg, "ptr", wp, "ptr", lp, "ptr")
+    }
+
+    static StatusMeta(state) {
+        switch state {
+            case "running": return {key: "running", text: "执行中", fg: "2563EB", bg: "E8F0FD"}
+            case "waiting": return {key: "waiting", text: "等待确认", fg: "D97706", bg: "FBF1DC"}
+            case "done": return {key: "done", text: "已完成", fg: "16A34A", bg: "E4F3EC"}
+            case "error": return {key: "error", text: "失败", fg: "DC2626", bg: "FBE7E8"}
+        }
+        return 0
+    }
+
+    DrawStatusIcon(dc, meta, x, y, size) {
+        s := this.scale, fg := CommandBar.Ref(meta.fg)
+        cx := x + size // 2, cy := y + size // 2
+        if meta.key = "running" {
+            brush := DllCall("CreateSolidBrush", "uint", fg, "ptr")
+            oldBr := DllCall("SelectObject", "ptr", dc, "ptr", brush, "ptr")
+            oldPen := DllCall("SelectObject", "ptr", dc, "ptr", DllCall("GetStockObject", "int", 8, "ptr"), "ptr")
+            r := Round(size * 0.3)
+            DllCall("Ellipse", "ptr", dc, "int", cx - r, "int", cy - r, "int", cx + r, "int", cy + r)
+            DllCall("SelectObject", "ptr", dc, "ptr", oldPen, "ptr")
+            DllCall("SelectObject", "ptr", dc, "ptr", oldBr, "ptr")
+            DllCall("DeleteObject", "ptr", brush)
+            return
+        }
+        pen := DllCall("CreatePen", "int", 0, "int", Max(1, Round(1.5 * s)), "uint", fg, "ptr")
+        oldPen := DllCall("SelectObject", "ptr", dc, "ptr", pen, "ptr")
+        oldBr := DllCall("SelectObject", "ptr", dc, "ptr", DllCall("GetStockObject", "int", 5, "ptr"), "ptr")
+        if meta.key = "waiting" {
+            pad := Round(size * 0.08)
+            pts := Buffer(32, 0)
+            NumPut("int", cx, "int", y + pad, "int", x + size - pad, "int", cy
+                , "int", cx, "int", y + size - pad, "int", x + pad, "int", cy, pts)
+            DllCall("Polygon", "ptr", dc, "ptr", pts.Ptr, "int", 4)
+        } else if meta.key = "done" {
+            DllCall("MoveToEx", "ptr", dc, "int", x + Round(size * 0.16), "int", cy, "ptr", 0)
+            DllCall("LineTo", "ptr", dc, "int", x + Round(size * 0.42), "int", y + Round(size * 0.75))
+            DllCall("LineTo", "ptr", dc, "int", x + Round(size * 0.86), "int", y + Round(size * 0.24))
+        } else {
+            pad := Round(size * 0.08)
+            DllCall("Ellipse", "ptr", dc, "int", x + pad, "int", y + pad, "int", x + size - pad, "int", y + size - pad)
+            a := Round(size * 0.3), b := Round(size * 0.7)
+            DllCall("MoveToEx", "ptr", dc, "int", x + a, "int", y + a, "ptr", 0)
+            DllCall("LineTo", "ptr", dc, "int", x + b, "int", y + b)
+            DllCall("MoveToEx", "ptr", dc, "int", x + b, "int", y + a, "ptr", 0)
+            DllCall("LineTo", "ptr", dc, "int", x + a, "int", y + b)
+        }
+        DllCall("SelectObject", "ptr", dc, "ptr", oldBr, "ptr")
+        DllCall("SelectObject", "ptr", dc, "ptr", oldPen, "ptr")
+        DllCall("DeleteObject", "ptr", pen)
+    }
+
+    DrawStatusBadge(dc, meta, x, y, w, h) {
+        s := this.scale, radius := Round(5 * s)
+        brush := DllCall("CreateSolidBrush", "uint", CommandBar.Ref(meta.bg), "ptr")
+        oldBr := DllCall("SelectObject", "ptr", dc, "ptr", brush, "ptr")
+        oldPen := DllCall("SelectObject", "ptr", dc, "ptr", DllCall("GetStockObject", "int", 8, "ptr"), "ptr")
+        DllCall("RoundRect", "ptr", dc, "int", x, "int", y, "int", x + w, "int", y + h, "int", radius * 2, "int", radius * 2)
+        DllCall("SelectObject", "ptr", dc, "ptr", oldBr, "ptr")
+        DllCall("SelectObject", "ptr", dc, "ptr", oldPen, "ptr")
+        DllCall("DeleteObject", "ptr", brush)
+        font := DllCall("CreateFontW", "int", -Round(11.5 * s), "int", 0, "int", 0, "int", 0, "int", 400, "uint", 0, "uint", 0, "uint", 0, "uint", 1, "uint", 0, "uint", 0, "uint", 4, "uint", 0, "wstr", "Microsoft YaHei UI", "ptr")
+        oldFont := DllCall("SelectObject", "ptr", dc, "ptr", font, "ptr")
+        extent := Buffer(8, 0)
+        DllCall("GetTextExtentPoint32W", "ptr", dc, "wstr", meta.text, "int", StrLen(meta.text), "ptr", extent)
+        icon := Round(12 * s), gap := Round(5 * s), textW := NumGet(extent, 0, "int")
+        ix := x + (w - icon - gap - textW) // 2, iy := y + (h - icon) // 2
+        this.DrawStatusIcon(dc, meta, ix, iy, icon)
+        DllCall("SetBkMode", "ptr", dc, "int", 1)
+        DllCall("SetTextColor", "ptr", dc, "uint", CommandBar.Ref(meta.fg))
+        tr := Buffer(16, 0)
+        NumPut("int", ix + icon + gap, "int", y, "int", x + w - Round(4 * s), "int", y + h, tr)
+        DllCall("DrawTextW", "ptr", dc, "wstr", meta.text, "int", -1, "ptr", tr.Ptr, "uint", 0x824)
+        DllCall("SelectObject", "ptr", dc, "ptr", oldFont, "ptr")
+        DllCall("DeleteObject", "ptr", font)
     }
 
     DrawSuggest(wParam, lParam, msg, hwnd) {
@@ -473,22 +972,19 @@ class CommandBar {
             DllCall("SelectObject", "ptr", dc, "ptr", CommandBar.SM(handle, 0x0031))
             DllCall("SetBkMode", "ptr", dc, "int", 1)
             DllCall("SetTextColor", "ptr", dc, "uint", this.cText)
+            s := this.scale, inset := Round(10 * s)
             textRect := Buffer(16, 0)
             DllCall("CopyRect", "ptr", textRect, "ptr", rect)
-            inset := Round(10 * this.scale)
+            top := NumGet(rect, 4, "int")
             NumPut("int", NumGet(textRect, 0, "int") + inset, textRect, 0)
             NumPut("int", NumGet(textRect, 8, "int") - inset, textRect, 8)
-            if this.suggestKind = "floater" && idx < this.suggestStatuses.Length && (status := Trim(this.suggestStatuses[idx + 1])) != "" {
-                extent := Buffer(8, 0)
-                DllCall("GetTextExtentPoint32W", "ptr", dc, "wstr", status, "int", StrLen(status), "ptr", extent)
-                statusRect := Buffer(16, 0)
-                DllCall("CopyRect", "ptr", statusRect, "ptr", textRect)
-                left := NumGet(textRect, 8, "int") - NumGet(extent, 0, "int")
-                NumPut("int", left, statusRect, 0)
-                DllCall("SetTextColor", "ptr", dc, "uint", this.cMuted)
-                DllCall("DrawTextW", "ptr", dc, "wstr", status, "int", -1, "ptr", statusRect, "uint", 0x8826)
-                NumPut("int", left - inset, textRect, 8)
-                DllCall("SetTextColor", "ptr", dc, "uint", this.cText)
+            meta := this.suggestKind = "floater" && idx < this.suggestStatuses.Length ? CommandBar.StatusMeta(this.suggestStatuses[idx + 1]) : 0
+            if meta {
+                badgeW := Round(88 * s), badgeH := Round(22 * s)
+                bx2 := NumGet(rect, 8, "int") - Round(12 * s), bx1 := bx2 - badgeW
+                by1 := top + (NumGet(rect, 12, "int") - top - badgeH) // 2
+                this.DrawStatusBadge(dc, meta, bx1, by1, badgeW, badgeH)
+                NumPut("int", bx1 - Round(10 * s), textRect, 8)
             }
             DllCall("DrawTextW", "ptr", dc, "ptr", label, "int", -1, "ptr", textRect, "uint", 0x8824)
         }
@@ -515,6 +1011,7 @@ class CommandBar {
             ih := Round(22 * this.scale)
         rows := Min(labels.Length, kind = "history" ? 12 : 8)
         pad := Round(6 * this.scale), sw := this.w, sh := rows * ih + pad * 2
+        this.suggestRows := rows, this.suggestIh := ih, this.suggestPad := pad, this.suggestW := sw
         bar := this.Rect()
         work := Win32.MonitorAt(bar.x + bar.w // 2, bar.y + bar.h // 2)
         y := Max(work.top, bar.y - sh - Round(4 * this.scale))
@@ -523,9 +1020,11 @@ class CommandBar {
         if this.suggestOpen && !changed && idx = this.suggestIdx && kind = this.suggestKind
             && oldX = bar.x && oldY = y && clientW = sw && clientH = sh {
             this.RefreshSuggestStatus()
+            this.UpdateSuggestScroll()
             return
         }
         this.suggestStatuses := []
+        this.suggestScrollState := ""
         this.updating := true
         lb := this.suggestLb
         if changed
@@ -534,12 +1033,13 @@ class CommandBar {
             if changed {
                 lb.Delete()
                 lb.Add(labels)
+                this.StripNativeScrollbar(this.suggestLbHwnd)
             }
             if changed || idx != this.suggestIdx
                 lb.Value := idx
             this.suggestLabels := labels.Clone(), this.suggestIdx := idx, this.suggestKind := kind
             if !this.suggestOpen || clientW != sw || clientH != sh
-                lb.Move(pad, pad, sw - pad * 2, rows * ih)
+                lb.Move(pad, pad, sw - pad - Round(14 * this.scale), rows * ih)
             if !this.suggestOpen
                 this.suggestGui.Show("NoActivate x" bar.x " y" y " w" sw " h" sh)
             else if oldX != bar.x || oldY != y || clientW != sw || clientH != sh
@@ -549,13 +1049,14 @@ class CommandBar {
             if changed {
                 CommandBar.SM(this.suggestLbHwnd, 0x000B, 1)
                 DllCall("RedrawWindow", "ptr", this.suggestLbHwnd, "ptr", 0, "ptr", 0, "uint", 0x85)
+                this.StripNativeScrollbar(this.suggestLbHwnd)
             }
             this.updating := false
         }
         this.suggestOpen := true
         this.RefreshSuggestStatus()
+        this.UpdateSuggestScroll()
         DllCall("InvalidateRect", "ptr", this.suggestLbHwnd, "ptr", 0, "int", 0)
-        SetTimer this.statusRefreshFn, kind = "floater" && this.suggestStatusFn ? 300 : 0
         this.Invalidate()
         this.RaiseSuggest()
     }
@@ -573,6 +1074,7 @@ class CommandBar {
         this.suggestLb.Value := idx
         this.updating := false
         this.suggestIdx := idx
+        this.UpdateSuggestScroll()
     }
 
     SuggestChanged(*) {
@@ -584,6 +1086,7 @@ class CommandBar {
             if this.suggestChangeFn
                 this.suggestChangeFn.Call(idx)
         }
+        this.UpdateSuggestScroll()
     }
 
     SuggestDoubleClick(*) {
@@ -613,8 +1116,11 @@ class CommandBar {
     }
 
     HideSuggest() {
-        SetTimer this.statusRefreshFn, 0
-        this.suggestStatuses := []
+        this.suggestStatuses := [], this.suggestScrollState := ""
+        if this.suggestDrag {
+            this.suggestDrag := false
+            DllCall("ReleaseCapture")
+        }
         if IsObject(this.suggestGui)
             try this.suggestGui.Hide()
         if this.suggestOpen
@@ -636,10 +1142,13 @@ class CommandBar {
         this.SyncPlaceholder()
         this.Invalidate()
         this.gui.Show("NoActivate x" this.x " y" this.y " w" this.w " h" this.h)
+        if this.statusSummaryFn
+            this.RefreshStatusLight()
     }
 
     Hide() {
         this.focused := false
+        this.UpdateStatusHover(false)
         this.completion.Hide()
         this.HideSuggest()
         this.SyncPlaceholder()
@@ -713,6 +1222,9 @@ class CommandBar {
 
     Destroy() {
         SetTimer this.scrollFn, 0
+        SetTimer this.statusRefreshFn, 0
+        SetTimer this.statusAnimFn, 0
+        this.UpdateStatusHover(false)
         try SetTimer this.placeFn, 0
         this.completion.Destroy()
         this.HideSuggest()
@@ -736,14 +1248,37 @@ class CommandBar {
             CallbackFree(this.parentCb)
             this.parentCb := 0
         }
-        if IsObject(this.suggestGui)
+        if IsObject(this.suggestGui) {
+            if this.suggestOldProc
+                DllCall("SetWindowLongPtrW", "ptr", this.suggestGui.Hwnd, "int", -4, "ptr", this.suggestOldProc, "ptr")
+            if this.suggestLbOldProc
+                DllCall("SetWindowLongPtrW", "ptr", this.suggestLbHwnd, "int", -4, "ptr", this.suggestLbOldProc, "ptr")
             try this.suggestGui.Destroy()
+        }
+        this.suggestOldProc := 0, this.suggestLbOldProc := 0
+        for cb in [this.suggestCb, this.suggestLbCb]
+            if cb
+                CallbackFree(cb)
+        this.suggestCb := 0, this.suggestLbCb := 0
+        if IsObject(this.tipGui)
+            try this.tipGui.Destroy()
+        this.tipGui := "", this.tipText := ""
         if IsObject(this.gui)
             try this.gui.Destroy()
-        for res in [this.bgBrush, this.inputBrush, this.selectionBrush, this.footFont]
+        if this.drag
+            DllCall("ReleaseCapture")
+        for res in [this.bgBrush, this.inputBrush, this.selectionBrush, this.thumbBrush, this.footFont]
             if res
                 DllCall("DeleteObject", "ptr", res)
-        this.bgBrush := 0, this.inputBrush := 0, this.selectionBrush := 0, this.footFont := 0
+        this.bgBrush := 0, this.inputBrush := 0, this.selectionBrush := 0, this.thumbBrush := 0, this.footFont := 0
+        if this.gdipToken {
+            DllCall("gdiplus\GdiplusShutdown", "ptr", this.gdipToken)
+            this.gdipToken := 0
+        }
+        if this.gdipModule {
+            DllCall("FreeLibrary", "ptr", this.gdipModule)
+            this.gdipModule := 0
+        }
         this.hwnd := 0, this.editHwnd := 0
     }
 }

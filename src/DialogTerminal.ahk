@@ -10,9 +10,10 @@ class DialogTerminal {
         this.desktop := Win32.CurrentDesktop(), this.desktopId := Win32.DesktopId(this.desktop)
         this.manager := manager, this.floaters := [], this.floatersHidden := false
         this.lastFloater := 0, this.floaterReturn := 0, this.barReturn := false
-        this.sawFloater := false, this.focusGrace := 0, this.previewId := 0, this.suggestItems := [], this.layoutArm := 0, this.autoHidden := false, this.pinned := false
+        this.sawFloater := false, this.focusGrace := 0, this.previewId := 0, this.suggestItems := [], this.layoutArm := 0, this.autoHidden := false, this.pinned := false, this.seenFocus := 0
         this.watchFn := ObjBindMethod(this, "WatchFloaters")
         this.pruneFn := ObjBindMethod(this, "CheckFloaters")
+        this.animFn := ObjBindMethod(this, "StepMotions")
         this.scroll := ScrollPanel(ObjBindMethod(this, "LayoutFloaters"))
         this.menu := ToolMenu(ObjBindMethod(this, "OnMenuPick"), ObjBindMethod(this, "OnMenuChecked"), ObjBindMethod(this, "RestoreMenuFocus"), ObjBindMethod(this, "OnMenuStatus"), ObjBindMethod(this, "OnMenuRename"))
         this.menuFromBar := false
@@ -28,6 +29,8 @@ class DialogTerminal {
         this.bar.OnSuggestChange(ObjBindMethod(this, "OnSuggestChange"))
         this.bar.OnSuggestPick(ObjBindMethod(this, "OnSuggestPick"))
         this.bar.OnSuggestStatus(ObjBindMethod(this, "OnBarSuggestStatus"))
+        this.bar.OnStatusSummary(ObjBindMethod(this, "StatusSummary"))
+        this.bar.OnStatusClick(ObjBindMethod(this, "OpenStatusSuggest"))
         this.bar.OnResize(ObjBindMethod(this, "OnBarResize"))
         this.titleCallback := CallbackCreate(ObjBindMethod(this, "WindowTitleChanged"), , 7)
         this.titleHook := DllCall("SetWinEventHook", "uint", 0x800C, "uint", 0x800C, "ptr", 0, "ptr", this.titleCallback, "uint", 0, "uint", 0, "uint", 0, "ptr")
@@ -96,7 +99,7 @@ class DialogTerminal {
         try {
             WinSetAlwaysOnTop true, "ahk_id " la.hwnd
             tab := {bound: "", tool: "命令提示符", cmd: "", launched: false, pid: la.pid, runAt: 0, title: la.title, id: la.id}
-            item := {hwnd: la.hwnd, w: w, h: h, x: "", y: "", moved: false, preview: 0, tabs: [tab], active: 1, id: this.manager.NextBadgeId(), name: ""}
+            item := {hwnd: la.hwnd, w: w, h: h, x: "", y: "", moved: false, preview: 0, motion: 0, tabs: [tab], active: 1, id: this.manager.NextBadgeId(), name: ""}
             this.floaters.Push(item)
             cls := Win32.ClassName(item.hwnd)
             item.baseTitle := cls = "CASCADIA_HOSTING_WINDOW_CLASS" ? "Terminal"
@@ -162,7 +165,38 @@ class DialogTerminal {
         if idx > this.suggestItems.Length
             return ""
         item := this.suggestItems[idx]
-        return Win32.IsWindow(item.hwnd) ? this.OnMenuStatus(item, ["", "claude"]) : ""
+        return Win32.IsWindow(item.hwnd) ? ClaudeState.SuggestStatus(item, ["", "claude"]) : ""
+    }
+
+    StatusSummary() {
+        fg := Win32.Fg(), items := []
+        for item in this.floaters {
+            if !Win32.IsWindow(item.hwnd)
+                continue
+            if item.hwnd = fg
+                ClaudeState.ClearDone(item)
+            items.Push(item)
+        }
+        return ClaudeState.Summary(items)
+    }
+
+    OpenStatusSuggest() {
+        if !this.bar || !this.FloaterShown()
+            return
+        summary := this.StatusSummary(), items := [], labels := [], idx := 1
+        for it in this.floaters {
+            if !Win32.IsWindow(it.hwnd)
+                continue
+            items.Push(it), labels.Push(this.ItemLabel(it))
+            if it = summary.target
+                idx := items.Length
+        }
+        if !items.Length
+            return
+        this.bar.HideSuggest()
+        this.suggestItems := items
+        this.bar.ShowSuggest(labels, idx)
+        this.PreviewFloater(items[idx])
     }
 
     OnBarChange(raw) {
@@ -208,24 +242,16 @@ class DialogTerminal {
             if pos
                 raw := SubStr(raw, 1, pos - 1)
         }
-        out := "", pos := 1
-        while pos <= StrLen(raw) && (p := RegExMatch(raw, "@([^\s@]+)", &m, pos)) {
-            out .= this.FindFloater(m[1]) ? SubStr(raw, pos, p - pos) : SubStr(raw, pos, p + m.Len - pos)
-            pos := p + m.Len
-        }
-        rest := LTrim(out SubStr(raw, pos), " `t")
+        rest := Trim(raw, " `t`r`n")
+        if RegExMatch(rest, "^@[^\s@]+[ `t]*", &m)
+            rest := SubStr(rest, m.Len + 1)
         return "@" label " " rest
     }
 
     FindTokenFloater(text) {
-        pos := 1, found := 0
-        while pos <= StrLen(text) && (p := RegExMatch(text, "@([^\s@]+)", &m, pos)) {
-            it := this.FindFloater(m[1])
-            if it
-                found := it
-            pos := p + m.Len
-        }
-        return found
+        if RegExMatch(Trim(text, " `t`r`n"), "^@([^\s@]+)", &m)
+            return this.FindFloater(m[1])
+        return 0
     }
 
     FindSoleTokenFloater(text) {
@@ -429,6 +455,7 @@ class DialogTerminal {
         id := item && Win32.IsWindow(item.hwnd) ? item.id : 0
         if id = this.previewId
             return this.bar.RaiseSuggest()
+        this.SyncPositions()
         this.EndPreview()
         if !id || !this.FloaterShown()
             return this.bar.RaiseSuggest()
@@ -441,8 +468,114 @@ class DialogTerminal {
 
     PlacePreviewDefault(item) {
         p := this.DefaultPos(item.w, item.h)
-        item.x := p.x, item.y := p.y
-        this.PlaceFloater(item)
+        this.MoveFloaterTo(item, p.x, p.y)
+    }
+
+    IsMoving(item) => item.HasOwnProp("motion") && item.motion
+
+    MoveFloaterTo(item, x, y) {
+        if item.HasOwnProp("motion")
+            item.motion := 0
+        item.x := x, item.y := y
+        if !Win32.IsWindow(item.hwnd) || !Win32.IsVisible(item.hwnd)
+            return this.StopAnimIfIdle()
+        try WinGetPos &ax, &ay, &aw, &ah, "ahk_id " item.hwnd
+        catch
+            return this.StopAnimIfIdle()
+        if !aw || !ah || (ax = x && ay = y)
+            return this.StopAnimIfIdle()
+        if !this.AnimationsEnabled() {
+            Win32.Place(item.hwnd, x, y, item.w, item.h)
+            return this.StopAnimIfIdle()
+        }
+        dist := Sqrt((x - ax) ** 2 + (y - ay) ** 2)
+        dur := Round(Config.RecallMs * Min(1, 0.6 + 0.4 * dist / (360 * this.scale)))
+        item.motion := {fromX: ax, fromY: ay, toX: x, toY: y, start: A_TickCount, dur: dur, lastX: ax, lastY: ay}
+        SetTimer this.animFn, 16
+    }
+
+    AnimationsEnabled() {
+        enabled := 1
+        if !DllCall("SystemParametersInfoW", "uint", 0x1042, "uint", 0, "int*", &enabled, "uint", 0)
+            return true
+        return enabled != 0
+    }
+
+    HasMotions() {
+        for item in this.floaters
+            if this.IsMoving(item)
+                return true
+        return false
+    }
+
+    StopAnimIfIdle() {
+        if !this.HasMotions()
+            SetTimer this.animFn, 0
+    }
+
+    CancelMotions(snap := false) {
+        for item in this.floaters {
+            if !this.IsMoving(item)
+                continue
+            m := item.motion, item.motion := 0
+            if snap && Win32.IsWindow(item.hwnd)
+                Win32.Place(item.hwnd, m.toX, m.toY, item.w, item.h)
+        }
+        SetTimer this.animFn, 0
+    }
+
+    StepMotions(*) {
+        active := false, now := A_TickCount
+        for item in this.floaters {
+            if !this.IsMoving(item)
+                continue
+            m := item.motion
+            if !Win32.IsWindow(item.hwnd) || !Win32.IsVisible(item.hwnd) {
+                item.motion := 0
+                continue
+            }
+            try WinGetPos &ax, &ay, &aw, &ah, "ahk_id " item.hwnd
+            catch {
+                item.motion := 0
+                continue
+            }
+            if !aw || !ah {
+                item.motion := 0
+                continue
+            }
+            if Abs(ax - m.lastX) > 1 || Abs(ay - m.lastY) > 1 {
+                item.motion := 0
+                this.HandleManualMove(item, ax, ay, aw, ah)
+                continue
+            }
+            elapsed := now - m.start
+            if elapsed >= m.dur {
+                item.motion := 0
+                if ax != m.toX || ay != m.toY || aw != item.w || ah != item.h
+                    Win32.Place(item.hwnd, m.toX, m.toY, item.w, item.h)
+                item.x := m.toX, item.y := m.toY
+                continue
+            }
+            p := elapsed / m.dur, k := 1 - (1 - p) ** 3
+            x := Round(m.fromX + (m.toX - m.fromX) * k)
+            y := Round(m.fromY + (m.toY - m.fromY) * k)
+            if x != ax || y != ay {
+                Win32.Move(item.hwnd, x, y)
+                m.lastX := x, m.lastY := y
+            }
+            active := true
+        }
+        if !active
+            SetTimer this.animFn, 0
+    }
+
+    HandleManualMove(item, ax, ay, aw, ah) {
+        if item.HasOwnProp("preview") && item.preview {
+            item.preview := 0
+            if this.previewId = item.id
+                this.previewId := 0
+        }
+        item.x := ax, item.y := ay, item.w := aw, item.h := ah, item.moved := true
     }
 
     DefaultPos(w, h) {
@@ -474,9 +607,10 @@ class DialogTerminal {
             if !item.preview
                 continue
             p := item.preview, item.preview := 0
-            item.x := p.x, item.y := p.y
             if Win32.IsWindow(item.hwnd) && Win32.IsVisible(item.hwnd)
-                this.PlaceFloater(item)
+                this.MoveFloaterTo(item, p.x, p.y)
+            else
+                item.x := p.x, item.y := p.y
         }
     }
 
@@ -670,7 +804,7 @@ class DialogTerminal {
             this.menu.Close(false)
         }
         if this.IsBar(fg) {
-            this.sawFloater := true, this.barReturn := true
+            this.sawFloater := true, this.barReturn := true, this.seenFocus := 0
             this.bar.Raise()
             return
         }
@@ -678,11 +812,17 @@ class DialogTerminal {
             if item.hwnd = fg {
                 if item != this.lastFloater || this.FloaterCovered(item.hwnd)
                     this.RaiseFloater(item)
+                if this.seenFocus != item.hwnd {
+                    this.seenFocus := item.hwnd
+                    if ClaudeState.ClearDone(item)
+                        this.bar.RefreshStatusLight()
+                }
                 this.lastFloater := item, this.sawFloater := true, this.barReturn := false
                 this.bar.Raise()
                 return
             }
         }
+        this.seenFocus := 0
         if this.pinned
             return
         if !this.sawFloater && A_TickCount < this.focusGrace
@@ -706,7 +846,7 @@ class DialogTerminal {
 
     SyncPositions() {
         for item in this.floaters {
-            if item.preview || item.x = "" || !Win32.IsWindow(item.hwnd) || !Win32.IsVisible(item.hwnd)
+            if item.preview || this.IsMoving(item) || item.x = "" || !Win32.IsWindow(item.hwnd) || !Win32.IsVisible(item.hwnd)
                 continue
             try WinGetPos &x, &y, &w, &h, "ahk_id " item.hwnd
             catch
@@ -769,7 +909,7 @@ class DialogTerminal {
         }
         fixed := [], movable := []
         for item in this.floaters {
-            if item.preview || item.moved
+            if item.preview || item.moved || this.IsMoving(item)
                 fixed.Push(item)
             else
                 movable.Push(item)
@@ -813,9 +953,13 @@ class DialogTerminal {
     RevealFloater(item) {
         if this.scroll.max <= 0 || !Win32.IsWindow(item.hwnd)
             return
-        WinGetPos &x, &y, &w, &h, "ahk_id " item.hwnd
-        if !h
-            return
+        if this.IsMoving(item)
+            x := item.x, y := item.y, h := item.h
+        else {
+            WinGetPos &x, &y, &w, &h, "ahk_id " item.hwnd
+            if !h
+                return
+        }
         if y < this.scroll.top
             this.scroll.pos := this.scroll.pos + (y - this.scroll.top)
         else if y + h > this.scroll.bottom
@@ -853,9 +997,12 @@ class DialogTerminal {
                     this.lastFloater := 0
                 if item.preview
                     this.previewId := 0
+                if item.HasOwnProp("motion")
+                    item.motion := 0
             }
         }
         this.floaters := keep
+        this.StopAnimIfIdle()
         this.SyncBarDesktop()
         if !this.floaters.Length {
             SetTimer this.watchFn, 0
@@ -869,6 +1016,8 @@ class DialogTerminal {
     }
 
     PlaceFloater(item) {
+        if item.HasOwnProp("motion")
+            item.motion := 0
         if !Win32.IsWindow(item.hwnd)
             return
         Win32.Place(item.hwnd, item.x, item.y, item.w, item.h)
@@ -914,6 +1063,7 @@ class DialogTerminal {
             return
         if !this.BarActive()
             this.bar.Clear()
+        this.CancelMotions()
         factor := step > 0 ? 1.05 : 1 / 1.05
         s := this.scale, w := Max(Round(Config.MinWidth * s), Round(this.floaters[1].w * factor)), h := Max(Round(Config.MinHeight * s), Round(this.floaters[1].h * factor))
         for item in this.floaters
@@ -938,6 +1088,7 @@ class DialogTerminal {
     SmartLayout(restoreSize := false) {
         if !restoreSize
             this.SyncPositions()
+        this.CancelMotions()
         this.bar.Clear()
         size := Round(Config.DefaultSize * this.scale)
         for item in this.floaters {
@@ -1047,6 +1198,7 @@ class DialogTerminal {
         this.floatersHidden := true, this.sawFloater := false, this.autoHidden := auto
         this.scroll.Hide()
         this.bar.Hide()
+        this.CancelMotions(true)
         this.SyncPositions()
         for item in this.floaters {
             try WinHide "ahk_id " item.hwnd
@@ -1148,6 +1300,7 @@ class DialogTerminal {
             DllCall("UnhookWinEvent", "ptr", this.titleHook)
         this.titleHook := 0
         SetTimer this.titleFn, 0
+        this.CancelMotions()
         if this.titleCallback
             CallbackFree(this.titleCallback)
         this.titleCallback := 0
