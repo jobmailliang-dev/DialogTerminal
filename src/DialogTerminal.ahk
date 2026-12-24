@@ -399,6 +399,7 @@ class DialogTerminal {
             return this.bar.RaiseSuggest()
         item.preview := {x: item.x, y: item.y, w: item.w, h: item.h}
         this.PlacePreviewDefault(item)
+        Win32.TopMost(item.hwnd)
         this.previewId := id
         this.bar.RaiseSuggest()
     }
