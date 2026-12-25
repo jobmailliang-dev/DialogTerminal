@@ -3,6 +3,7 @@
 #Warn All, StdOut
 #Include ..\src\Config.ahk
 #Include ..\src\Win32.ahk
+#Include ..\src\Badge.ahk
 #Include ..\src\Proc.ahk
 #Include ..\src\HostEnv.ahk
 #Include ..\src\Tools.ahk
@@ -97,11 +98,13 @@ RunChecks() {
 
         survivor := group.NewFloater()
         SetTimer group.watchFn, 0
+        windowHook := group.titleHook, visibilityHook := group.visibilityHook, windowCallback := group.titleCallback
         peers[control.hwnd].accept := true
         group.CloseFloaters()
         WaitFor(() => group.floaters.Length = 1 && peers[survivor.hwnd].requests = 1)
         Check(group.floaters[1] = survivor, "mixed batch closure retains the cancelled terminal")
         Check(!Win32.IsWindow(control.hwnd), "mixed batch closure cleans the accepted terminal")
+        Check(group.titleHook = windowHook && group.visibilityHook = visibilityHook && group.titleCallback = windowCallback, "recreating group UI preserves its window event hooks")
 
         group.HideFloaters(false)
         peers[survivor.hwnd].accept := true

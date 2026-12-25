@@ -18,7 +18,7 @@ class DialogTerminal {
         this.menu := ToolMenu(ObjBindMethod(this, "OnMenuPick"), ObjBindMethod(this, "OnMenuChecked"), ObjBindMethod(this, "RestoreMenuFocus"), ObjBindMethod(this, "OnMenuStatus"), ObjBindMethod(this, "OnMenuRename"))
         this.menuFromBar := false
         this.bar := 0
-        this.titleHook := 0, this.titleCallback := 0
+        this.titleHook := 0, this.visibilityHook := 0, this.titleCallback := 0
         this.titleFn := ObjBindMethod(this, "SyncWindowTitles")
     }
 
@@ -32,8 +32,11 @@ class DialogTerminal {
         this.bar.OnStatusSummary(ObjBindMethod(this, "StatusSummary"))
         this.bar.OnStatusClick(ObjBindMethod(this, "OpenStatusSuggest"))
         this.bar.OnResize(ObjBindMethod(this, "OnBarResize"))
-        this.titleCallback := CallbackCreate(ObjBindMethod(this, "WindowTitleChanged"), , 7)
-        this.titleHook := DllCall("SetWinEventHook", "uint", 0x800C, "uint", 0x800C, "ptr", 0, "ptr", this.titleCallback, "uint", 0, "uint", 0, "uint", 0, "ptr")
+        if this.titleCallback
+            return
+        this.titleCallback := CallbackCreate(ObjBindMethod(this, "WindowChanged"), , 7)
+        this.titleHook := DllCall("SetWinEventHook", "uint", 0x800B, "uint", 0x800C, "ptr", 0, "ptr", this.titleCallback, "uint", 0, "uint", 0, "uint", 0, "ptr")
+        this.visibilityHook := DllCall("SetWinEventHook", "uint", 0x8002, "uint", 0x8003, "ptr", 0, "ptr", this.titleCallback, "uint", 0, "uint", 0, "uint", 0, "ptr")
     }
 
     HotkeyAction(id, *) {
@@ -118,7 +121,6 @@ class DialogTerminal {
                 Sleep 10
             }
             this.RaiseFloater(item)
-            item.badge.ScheduleRefresh()
         } finally DetectHiddenWindows oldDHW
         if keepBar {
             this.barReturn := true
@@ -127,8 +129,10 @@ class DialogTerminal {
                 this.bar.Refocus()
         } else {
             try WinActivate "ahk_id " la.hwnd
-            if Win32.Fg() = la.hwnd
+            if Win32.Fg() = la.hwnd {
                 this.sawFloater := true, this.barReturn := false
+                this.RaiseFloater(item)
+            }
             this.bar.Show()
         }
         SetTimer this.pruneFn, Config.WatchInterval
@@ -731,12 +735,21 @@ class DialogTerminal {
             try this.SyncWindowTitle(item)
     }
 
-    WindowTitleChanged(hook, event, hwnd, objectId, childId, threadId, time) {
-        if objectId != 0 || childId != 0
+    WindowChanged(hook, event, hwnd, objectId, childId, threadId, time) {
+        ; WinEvent DWORD/LONG arguments occupy pointer-sized callback slots on x64.
+        event &= 0xFFFFFFFF, objectId := objectId << 32 >> 32, childId &= 0xFFFFFFFF
+        if childId != 0 || (objectId != 0 && !(event = 0x800B && objectId = -4))
             return
         for item in this.floaters
             if item.hwnd = hwnd {
-                SetTimer this.titleFn, -30
+                if event = 0x800C
+                    SetTimer this.titleFn, -30
+                else if item.HasOwnProp("badge") {
+                    if this.floatersHidden || event = 0x8003
+                        item.badge.Hide()
+                    else
+                        item.badge.Update(true)
+                }
                 return
             }
     }
@@ -839,9 +852,6 @@ class DialogTerminal {
             return
         }
         this.SyncPositions()
-        for item in this.floaters
-            if item.HasOwnProp("badge")
-                item.badge.Update()
         fg := Win32.Fg()
         if this.menu.open {
             if !this.menu.ready || this.menu.IsForeground()
@@ -1421,6 +1431,9 @@ class DialogTerminal {
     Shutdown(*) {
         if this.titleHook
             DllCall("UnhookWinEvent", "ptr", this.titleHook)
+        if this.visibilityHook
+            DllCall("UnhookWinEvent", "ptr", this.visibilityHook)
+        this.visibilityHook := 0
         this.titleHook := 0
         SetTimer this.titleFn, 0
         this.CancelMotions()

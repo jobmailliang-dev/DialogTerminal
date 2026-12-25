@@ -16,7 +16,6 @@ class TerminalBadge {
         fn := A_PtrSize = 8 ? "SetWindowLongPtrW" : "SetWindowLongW"
         DllCall(fn, "ptr", this.hwnd, "int", -8, "ptr", owner, "ptr")
         WinSetTransparent(236, "ahk_id " this.hwnd)
-        this.refreshFn := ObjBindMethod(this, "Update", true)
         this.Update()
     }
 
@@ -48,29 +47,32 @@ class TerminalBadge {
     Update(force := false) {
         if !Win32.IsWindow(this.owner) || !Win32.IsVisible(this.owner) || Win32.Iconic(this.owner)
             return this.Hide()
-        try WinGetClientPos(&x, &y, &cw, &ch, "ahk_id " this.owner)
-        catch
+        client := Buffer(16), origin := Buffer(8, 0)
+        if !DllCall("GetClientRect", "ptr", this.owner, "ptr", client)
+            || !DllCall("ClientToScreen", "ptr", this.owner, "ptr", origin)
             return this.Hide()
+        x := NumGet(origin, 0, "int"), y := NumGet(origin, 4, "int")
+        cw := NumGet(client, 8, "int"), ch := NumGet(client, 12, "int")
         if cw <= 0 || ch <= 0
             return this.Hide()
         w := Min(this.width, Max(1, cw - this.gap * 2))
         h := Min(this.height, Max(1, ch - this.gap * 2))
         bx := x + Max(0, cw - w - this.gap), by := y + Max(0, ch - h - this.gap)
-        if w != this.currentW || h != this.currentH {
+        resized := w != this.currentW || h != this.currentH
+        if resized {
             this.control.Move(0, 0, w, h)
             this.currentW := w, this.currentH := h
         }
-        if !force && Win32.IsVisible(this.hwnd) && bx = this.x && by = this.y && w = this.currentW && h = this.currentH
+        if !force && !resized && Win32.IsVisible(this.hwnd) && bx = this.x && by = this.y
             return true
         this.x := bx, this.y := by
         after := DllCall("GetWindow", "ptr", this.owner, "uint", 3, "ptr")
+        flags := after = this.hwnd ? 0x254 : 0x250
         if !after
             after := -1
-        DllCall("SetWindowPos", "ptr", this.hwnd, "ptr", after, "int", bx, "int", by, "int", w, "int", h, "uint", 0x250)
+        DllCall("SetWindowPos", "ptr", this.hwnd, "ptr", after, "int", bx, "int", by, "int", w, "int", h, "uint", flags)
         return true
     }
-
-    ScheduleRefresh() => SetTimer(this.refreshFn, -120)
 
     Hide() {
         if Win32.IsWindow(this.hwnd)
@@ -79,7 +81,6 @@ class TerminalBadge {
     }
 
     Destroy() {
-        SetTimer this.refreshFn, 0
         if Win32.IsWindow(this.hwnd)
             this.gui.Destroy()
         this.owner := 0, this.hwnd := 0

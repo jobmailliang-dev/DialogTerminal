@@ -1350,7 +1350,7 @@ class CommandBar {
         }
         if IsObject(this.suggestGui) {
             if this.suggestOldProc
-                DllCall("SetWindowLongPtrW", "ptr", this.suggestGui.Hwnd, "int", -4, "ptr", this.suggestOldProc, "ptr")
+                try DllCall("SetWindowLongPtrW", "ptr", this.suggestGui.Hwnd, "int", -4, "ptr", this.suggestOldProc, "ptr")
             if this.suggestLbOldProc
                 DllCall("SetWindowLongPtrW", "ptr", this.suggestLbHwnd, "int", -4, "ptr", this.suggestLbOldProc, "ptr")
             try this.suggestGui.Destroy()

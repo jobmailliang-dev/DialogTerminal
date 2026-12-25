@@ -2,6 +2,7 @@
 #Warn All, StdOut
 #Include ..\src\Config.ahk
 #Include ..\src\Win32.ahk
+#Include ..\src\Badge.ahk
 #Include ..\src\Proc.ahk
 #Include ..\src\HostEnv.ahk
 #Include ..\src\Tools.ahk
