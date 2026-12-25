@@ -1248,6 +1248,8 @@ class CommandBar {
         if !this.IsInputHistoryList() || idx < 1 || idx > this.historyChoices.Length
             return false
         text := this.historyChoices[idx]
+        if RegExMatch(this.GetText(), "^\s*@[^\s@]+", &m)
+            text := m[0] " " LTrim(RegExReplace(text, "^[ `t]*@[^\s@]+[ `t]*", ""), " `t`r`n")
         this.HideSuggest()
         this.completion.Hide(true)
         ; EM_STOPGROUPTYPING isolates the replacement from surrounding edits.
