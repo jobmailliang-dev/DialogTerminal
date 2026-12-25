@@ -658,9 +658,12 @@ class DialogTerminal {
     EndPreview() {
         this.previewId := 0
         for item in this.floaters {
-            if !item.preview
+            p := item.preview
+            if !p
                 continue
-            p := item.preview, item.preview := 0
+            item.preview := 0
+            if !IsObject(p)
+                continue
             if Win32.IsWindow(item.hwnd) && Win32.IsVisible(item.hwnd)
                 this.MoveFloaterTo(item, p.x, p.y)
             else
@@ -1260,7 +1263,7 @@ class DialogTerminal {
 
     SmartLayout(restoreSize := false) {
         this.CancelMotions()
-        this.bar.Clear()
+        this.EndPreview()
         size := Round(Config.DefaultSize * this.scale)
         for item in this.floaters {
             item.preview := 0, item.moved := false
@@ -1277,7 +1280,7 @@ class DialogTerminal {
         for item in this.floaters
             try WinSetAlwaysOnTop false, "ahk_id " item.hwnd
         try
-            res := MsgBox("是否恢复所有浮窗默认大小并重新排布？", Config.Name, "YesNo Icon?")
+            res := this.ConfirmRestoreLayout()
         finally {
             for item in this.floaters
                 try WinSetAlwaysOnTop true, "ahk_id " item.hwnd
@@ -1286,8 +1289,14 @@ class DialogTerminal {
         }
         if prev && Win32.IsWindow(prev) && Win32.IsVisible(prev) && !Win32.Iconic(prev)
             try WinActivate "ahk_id " prev
+        if this.IsBar(prev)
+            this.bar.Focus()
         if res = "Yes"
             this.SmartLayout(true)
+    }
+
+    ConfirmRestoreLayout() {
+        return MsgBox("是否恢复所有浮窗默认大小并重新排布？", Config.Name, "YesNo Icon?")
     }
 
     MoveFloater(dir, *) {
