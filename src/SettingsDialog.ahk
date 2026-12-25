@@ -115,13 +115,13 @@ class SettingsDialog {
         p.Push(this.Text(486, 123, 100, 23, "作用范围", 9, "696974"))
         p.Push(this.Text(594, 123, 156, 23, "快捷键", 9, "696974"))
         for i, h in Config.Hotkeys {
-            y := 154 + (i - 1) * 28
-            p.Push(this.Text(238, y + 3, 238, 23, h.name, 9))
-            p.Push(this.Text(486, y + 3, 100, 22, this.ScopeLabel(h.scope), 9, "777780"))
+            y := 152 + (i - 1) * 20
+            p.Push(this.Text(238, y + 1, 238, 18, h.name, 9))
+            p.Push(this.Text(486, y + 1, 100, 18, this.ScopeLabel(h.scope), 9, "777780"))
             value := Settings.HotkeyDisplay(Settings.GetKey(h.id))
-            ed := this.Edit(592, y + 4, 160, 21, value)
+            ed := this.Edit(592, y + 1, 160, 18, value)
             this.hkEdits[h.id] := ed, this.hkDefaults[h.id] := h.key, this.originalKeys[h.id] := value
-            btn := this.Button(772, y + 1, 48, 25, "默认", "reset", ObjBindMethod(this, "ResetHotkey", h.id))
+            btn := this.Button(772, y, 48, 19, "默认", "reset", ObjBindMethod(this, "ResetHotkey", h.id))
             p.Push(ed, btn)
         }
     }
@@ -163,7 +163,7 @@ class SettingsDialog {
             return
         this.page := idx
         titles := ["终端命令", "快捷键", "Dock 运行方式", "设置"]
-        subtitles := ["追加启动参数，留空使用默认命令。", "支持 Ctrl / Alt / Shift / Win 组合，不同功能不可使用相同快捷键。", "设置终端与总控台在 Windows 虚拟桌面中的运行方式。", "设置默认终端的启动方式。"]
+        subtitles := ["追加启动参数，留空使用默认命令。", "支持 Ctrl / Alt / Shift / Win 组合；滚轮写「滚轮」，方向键写「方向键」。", "设置终端与总控台在 Windows 虚拟桌面中的运行方式。", "设置默认终端的启动方式。"]
         files := ["commands", "hotkeys", "dock", "settings"]
         this.background.Value := this.assets "\" files[idx] ".png"
         this.title.Value := titles[idx], this.subtitle.Value := subtitles[idx]
@@ -232,7 +232,7 @@ class SettingsDialog {
                 return this.Reject("「" h.name "」的快捷键不能为空", h.id)
             key := Settings.ParseHotkey(raw)
             if key = ""
-                return this.Reject("快捷键格式无效，请输入如 Ctrl+Alt+A 的组合键", h.id)
+                return this.Reject("快捷键格式无效，请输入如 Ctrl+Alt+A、Ctrl+滚轮 或 Alt+Shift+方向键 的组合键", h.id)
             if used.Has(key)
                 return this.Reject("「" h.name "」与「" used[key] "」快捷键重复", h.id)
             used[key] := h.name, keys[h.id] := key

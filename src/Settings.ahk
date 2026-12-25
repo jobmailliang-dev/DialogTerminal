@@ -19,7 +19,9 @@ class Settings {
         "numpadadd", "NumpadAdd", "numpadsub", "NumpadSub", "numpadup", "NumpadUp", "numpaddown", "NumpadDown",
         "numpadleft", "NumpadLeft", "numpadright", "NumpadRight", "numpadhome", "NumpadHome", "numpadend", "NumpadEnd",
         "numpadpgup", "NumpadPgUp", "numpadpgdn", "NumpadPgDn", "numpadins", "NumpadIns", "numpaddel", "NumpadDel",
-        "numpadclear", "NumpadClear"
+        "numpadclear", "NumpadClear",
+        "wheel", "Wheel", "arrows", "Arrows", "arrow", "Arrows",
+        "滚轮", "Wheel", "方向键", "Arrows", "箭头", "Arrows"
     )
 
     static Path() {
@@ -197,6 +199,10 @@ class Settings {
                 break
             key := SubStr(key, 2)
         }
+        if key = "Wheel"
+            key := "滚轮"
+        else if key = "Arrows"
+            key := "方向键"
         if StrLen(key) = 1 && RegExMatch(key, "[a-z]")
             key := StrUpper(key)
         return mods = "" ? key : mods "+" key

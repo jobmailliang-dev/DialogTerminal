@@ -68,10 +68,10 @@ class Tray {
             . this.H("ResetLayout") "：按当前尺寸智能排布浮窗（不改变大小）；连续按两次可确认恢复默认大小并重新排布`n"
             . this.H("Pin") "：固定浮窗/恢复自动隐藏；固定时点击外部不会隐藏浮窗`n"
             . this.H("MoveUp") " / " this.H("MoveDown") " / " this.H("MoveLeft") " / " this.H("MoveRight") "：按位置切换到相邻测试浮窗`n"
-            . this.H("ZoomIn") " / " this.H("ZoomOut") "：缩放全部测试浮窗；" this.H("ResizeUp") " / " this.H("ResizeDown") "：缩放当前选中的浮窗，其余浮窗自动避让排布`n"
+            . this.H("ZoomIn") " / " this.H("ZoomOut") "：缩放全部测试浮窗；" this.H("ResizeUp") " / " this.H("ResizeDown") "：缩放当前选中的浮窗，其余浮窗自动避让排布；" this.H("MoveEdge") "：移动当前浮窗对应边缘调整长宽；" this.H("ExpandEdge") "：向对应方向外扩当前浮窗（对边不动）`n"
             . this.H("PickFloater") "：在当前浮窗内选择/切换终端工具（标签页一对一绑定；再次按下关闭列表；数字键直达），列表底部可重命名当前浮窗`n"
             . this.H("FocusBar") "：在总控台与测试浮窗之间切换焦点（仅浮窗显示时生效；支持多行输入，Shift+Enter 换行，输入框随行数自动增高）；输入 @ 弹出浮窗列表，方向键选择后回车确认，输入框仅剩 @名称 时再次回车聚焦，@名称 后跟命令（如 @1 ls）时回车发送到该浮窗执行（不含 @名称），删除 @名称 后浮窗回到原位`n"
-            . "浮窗高度超出屏幕时右侧出现滚动条，鼠标悬停滚动条或焦点在总控台时可用滚轮上下滚动`n"
+            . "浮窗高度超出屏幕时右侧出现滚动条，鼠标悬停滚动条、焦点在总控台或按住 " this.H("ScrollFloaters") " 时可用滚轮上下滚动浮窗`n"
             . "优先使用 Windows Terminal，检测到 Clink 时自动启用`n"
             . "托盘菜单：开机启动；设置中可管理终端工具启动参数与上述快捷键。", Config.Name " 使用说明", "Iconi"
     }

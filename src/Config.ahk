@@ -42,6 +42,9 @@ class Config {
         {id: "ZoomIn", name: "放大全部浮窗", key: "^+=", scope: "floater"},
         {id: "ZoomOut", name: "缩小全部浮窗", key: "^+-", scope: "floater"},
         {id: "ResizeUp", name: "放大当前浮窗", key: "!=", scope: "floater"},
-        {id: "ResizeDown", name: "缩小当前浮窗", key: "!-", scope: "floater"}
+        {id: "ResizeDown", name: "缩小当前浮窗", key: "!-", scope: "floater"},
+        {id: "MoveEdge", name: "移动边缘调整当前浮窗", key: "^!+Arrows", scope: "floater"},
+        {id: "ExpandEdge", name: "向四边外扩当前浮窗", key: "!+Arrows", scope: "floater"},
+        {id: "ScrollFloaters", name: "滚动浮窗", key: "^Wheel", scope: "floater"}
     ]
 }

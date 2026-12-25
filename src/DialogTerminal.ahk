@@ -57,6 +57,16 @@ class DialogTerminal {
             case "ZoomOut": this.ZoomFloaters(-1)
             case "ResizeUp": this.ResizeFloater(1)
             case "ResizeDown": this.ResizeFloater(-1)
+            case "EdgeUp": this.AdjustEdge("up")
+            case "EdgeDown": this.AdjustEdge("down")
+            case "EdgeLeft": this.AdjustEdge("left")
+            case "EdgeRight": this.AdjustEdge("right")
+            case "ExpandUp": this.AdjustEdge("up", true)
+            case "ExpandDown": this.AdjustEdge("down", true)
+            case "ExpandLeft": this.AdjustEdge("left", true)
+            case "ExpandRight": this.AdjustEdge("right", true)
+            case "ScrollUp": this.ScrollFloaters(-1)
+            case "ScrollDown": this.ScrollFloaters(1)
         }
     }
 
@@ -113,7 +123,7 @@ class DialogTerminal {
             this.SyncWindowTitle(item)
             this.SyncBarDesktop()
             if !this.TryInsertFloater(item)
-                this.LayoutFloaters()
+                this.LayoutFloaters(false, true)
             try WinShow "ahk_id " la.hwnd
             Loop 100 {
                 if DllCall("IsWindowVisible", "ptr", la.hwnd)
@@ -934,8 +944,10 @@ class DialogTerminal {
         return true
     }
 
-    ApplyPack(items, gap, work, bar, s) {
+    ApplyPack(items, gap, work, bar, s, scrollBottom := false) {
         res := Layout.Pack(items, gap, work, bar, s, this.scroll.pos)
+        if scrollBottom && res.scrollMax > this.scroll.max
+            res := Layout.Pack(items, gap, work, bar, s, res.scrollMax)
         if res.scrollMax > 0 {
             this.scroll.Show(res.x0 + res.contentW + Round(Config.ScrollbarGap * s), work.right, work.top
                 , work.bottom - work.top, s, res.scrollMax, res.scroll, res.scrollStep, this.bar.hwnd)
@@ -950,7 +962,7 @@ class DialogTerminal {
         }
     }
 
-    LayoutFloaters(forceAll := false) {
+    LayoutFloaters(forceAll := false, scrollBottom := false) {
         this.PruneFloaters()
         this.SyncPositions()
         if !this.floaters.Length || this.floatersHidden
@@ -959,7 +971,7 @@ class DialogTerminal {
         bar := this.bar.Rect()
         work := Win32.MonitorAt(bar.x + bar.w // 2, bar.y + bar.h // 2)
         if forceAll {
-            this.ApplyPack(this.floaters, gap, work, bar, s)
+            this.ApplyPack(this.floaters, gap, work, bar, s, scrollBottom)
             return
         }
         fixed := [], movable := []
@@ -988,7 +1000,7 @@ class DialogTerminal {
                 return
             }
         }
-        this.ApplyPack(this.floaters, gap, work, bar, s)
+        this.ApplyPack(this.floaters, gap, work, bar, s, scrollBottom)
     }
 
     ScrollFloaters(step, *) {
@@ -1134,42 +1146,77 @@ class DialogTerminal {
     }
 
     ResizeFloater(step, *) {
-        if !this.FloaterShown()
+        if !(ctx := this.ResizeContext())
             return
+        item := ctx.item, area := ctx.area, s := ctx.s
+        factor := step > 0 ? 1.05 : 1 / 1.05
+        w := Min(area.right - area.left, Max(Round(Config.MinWidth * s), Round(item.w * factor)))
+        h := Min(area.bottom - area.top, Max(Round(Config.MinHeight * s), Round(item.h * factor)))
+        if w = item.w && h = item.h && item.x >= area.left && item.y >= area.top && item.x + item.w <= area.right && item.y + item.h <= area.bottom
+            return
+        this.ApplyResize(ctx, item.x + (item.w - w) // 2, item.y + (item.h - h) // 2, w, h)
+    }
+
+    AdjustEdge(dir, grow := false, *) {
+        if !(ctx := this.ResizeContext())
+            return
+        item := ctx.item, area := ctx.area, s := ctx.s
+        horiz := dir = "left" || dir = "right"
+        size := horiz ? item.w : item.h, start := horiz ? item.x : item.y, orig := size
+        fixStart := (dir = "up" || dir = "left") != grow
+        if grow {
+            room := fixStart ? (horiz ? area.right : area.bottom) - start : start + size - (horiz ? area.left : area.top)
+            size := Min(room, Round(size * 1.05))
+            if size <= orig
+                return
+        } else {
+            size := Max(Round((horiz ? Config.MinWidth : Config.MinHeight) * s), Round(size / 1.05))
+            if size = orig
+                return
+        }
+        x := item.x, y := item.y, w := item.w, h := item.h
+        if horiz
+            w := size, x := fixStart ? start : start + orig - size
+        else
+            h := size, y := fixStart ? start : start + orig - size
+        this.ApplyResize(ctx, x, y, w, h)
+    }
+
+    ResizeContext() {
+        if !this.FloaterShown()
+            return 0
         item := this.BarActive() ? this.FindTokenFloater(this.bar.GetText()) : 0
         if !item
             item := this.ActiveFloater()
         if !item || !Win32.IsWindow(item.hwnd)
-            return
+            return 0
         this.SyncPositions()
         if item.x = "" || !item.w || !item.h
-            return
+            return 0
         if !this.BarActive()
             this.bar.Clear()
         this.CancelMotions()
         s := this.scale, gap := Round(Config.GridGap * s)
         bar := this.bar.Rect()
         work := Win32.MonitorAt(bar.x + bar.w // 2, bar.y + bar.h // 2)
-        area := Layout.Area(work, bar, s)
-        factor := step > 0 ? 1.05 : 1 / 1.05
-        w := Min(area.right - area.left, Max(Round(Config.MinWidth * s), Round(item.w * factor)))
-        h := Min(area.bottom - area.top, Max(Round(Config.MinHeight * s), Round(item.h * factor)))
-        if w = item.w && h = item.h && item.x >= area.left && item.y >= area.top && item.x + item.w <= area.right && item.y + item.h <= area.bottom
-            return
+        return {item: item, area: Layout.Area(work, bar, s), work: work, bar: bar, s: s, gap: gap}
+    }
+
+    ApplyResize(ctx, x, y, w, h) {
+        item := ctx.item, area := ctx.area
         if item.preview {
             item.preview := 0
             if this.previewId = item.id
                 this.previewId := 0
         }
-        item.x += (item.w - w) // 2, item.y += (item.h - h) // 2
-        item.w := w, item.h := h, item.moved := true
+        item.x := x, item.y := y, item.w := w, item.h := h, item.moved := true
         this.PlaceFloater(item)
-        x := Max(area.left, Min(item.x, area.right - item.w)), y := Max(area.top, Min(item.y, area.bottom - item.h))
-        if x != item.x || y != item.y {
-            item.x := x, item.y := y
+        cx := Max(area.left, Min(item.x, area.right - item.w)), cy := Max(area.top, Min(item.y, area.bottom - item.h))
+        if cx != item.x || cy != item.y {
+            item.x := cx, item.y := cy
             this.PlaceFloater(item)
         }
-        this.LayoutAround(item, area, work, bar, s, gap)
+        this.LayoutAround(item, area, ctx.work, ctx.bar, ctx.s, ctx.gap)
     }
 
     LayoutAround(anchor, area, work, bar, s, gap) {

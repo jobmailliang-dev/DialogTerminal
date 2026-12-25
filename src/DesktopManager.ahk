@@ -10,6 +10,8 @@ class DesktopManager {
         this.hkCondActive := ObjBindMethod(this, "FloaterActive")
         for h in Config.Hotkeys
             this.hkActions[h.id] := ObjBindMethod(this, "HotkeyAction", h.id)
+        for id in ["ScrollUp", "ScrollDown", "EdgeUp", "EdgeDown", "EdgeLeft", "EdgeRight", "ExpandUp", "ExpandDown", "ExpandLeft", "ExpandRight"]
+            this.hkActions[id] := ObjBindMethod(this, "HotkeyAction", id)
         this.tray := Tray(this)
         HostEnv.Sanitize()
         this.desktopId := "", this.desktopFn := ObjBindMethod(this, "RefreshDesktop")
@@ -138,33 +140,58 @@ class DesktopManager {
     ReloadHotkeys(*) {
         keys := Settings.GetKeys()
         for h in Config.Hotkeys {
-            old := this.hkBound.Has(h.id) ? this.hkBound[h.id] : ""
-            if old = ""
+            old := this.hkBound.Has(h.id) ? this.hkBound[h.id] : []
+            if !old.Length
                 continue
             this.ApplyHotkeyScope(h.scope)
-            try Hotkey old, , "Off"
+            for key in old
+                try Hotkey key, , "Off"
         }
-        HotIf()
-        this.hkBound := Map()
+        HotIf(), this.hkBound := Map()
         for h in Config.Hotkeys {
             key := keys.Has(h.id) ? keys[h.id] : h.key
             if key = ""
                 continue
-            try {
-                this.ApplyHotkeyScope(h.scope)
-                Hotkey key, this.hkActions[h.id], "On"
-                this.hkBound[h.id] := key
-            } catch {
-                if key != h.key {
-                    try {
-                        this.ApplyHotkeyScope(h.scope)
-                        Hotkey h.key, this.hkActions[h.id], "On"
-                        this.hkBound[h.id] := h.key
-                    }
-                }
-            }
+            bound := this.BindHotkey(h, key)
+            if !bound.Length && key != h.key
+                bound := this.BindHotkey(h, h.key)
+            if bound.Length
+                this.hkBound[h.id] := bound
         }
         HotIf()
+    }
+
+    BindHotkey(h, key) {
+        this.ApplyHotkeyScope(h.scope)
+        names := [], acts := [], pre := ""
+        if SubStr(key, -5) = "Wheel" {
+            pre := SubStr(key, 1, StrLen(key) - 5)
+            names := ["WheelUp", "WheelDown"], acts := ["ScrollUp", "ScrollDown"]
+        } else if SubStr(key, -6) = "Arrows" {
+            pre := SubStr(key, 1, StrLen(key) - 6)
+            act := h.id = "ExpandEdge" ? "Expand" : "Edge"
+            names := ["Up", "Down", "Left", "Right"], acts := [act "Up", act "Down", act "Left", act "Right"]
+        }
+        if names.Length {
+            bound := []
+            try {
+                for i, name in names {
+                    Hotkey pre name, this.hkActions[acts[i]], "On"
+                    bound.Push(pre name)
+                }
+                return bound
+            } catch {
+                for k in bound
+                    try Hotkey k, , "Off"
+                return []
+            }
+        }
+        try {
+            Hotkey key, this.hkActions[h.id], "On"
+            return [key]
+        } catch {
+            return []
+        }
     }
 
     ApplyHotkeyScope(scope) {

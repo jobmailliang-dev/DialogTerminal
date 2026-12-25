@@ -6,32 +6,44 @@
   <rect x="218" y="116" width="618" height="416" rx="12" fill="white" stroke="#B9B9C5"/>
   <path d="M218 151H836" stroke="#C9C9D2"/>
   <g stroke="#E0E0E7">
-    <path d="M234 182H820"/>
-    <path d="M234 210H820"/>
-    <path d="M234 238H820"/>
-    <path d="M234 266H820"/>
-    <path d="M234 294H820"/>
-    <path d="M234 322H820"/>
-    <path d="M234 350H820"/>
-    <path d="M234 378H820"/>
-    <path d="M234 406H820"/>
-    <path d="M234 434H820"/>
-    <path d="M234 462H820"/>
-    <path d="M234 490H820"/>
+    <path d="M234 172H820"/>
+    <path d="M234 192H820"/>
+    <path d="M234 212H820"/>
+    <path d="M234 232H820"/>
+    <path d="M234 252H820"/>
+    <path d="M234 272H820"/>
+    <path d="M234 292H820"/>
+    <path d="M234 312H820"/>
+    <path d="M234 332H820"/>
+    <path d="M234 352H820"/>
+    <path d="M234 372H820"/>
+    <path d="M234 392H820"/>
+    <path d="M234 412H820"/>
+    <path d="M234 432H820"/>
+    <path d="M234 452H820"/>
+    <path d="M234 472H820"/>
+    <path d="M234 492H820"/>
+    <path d="M234 512H820"/>
   </g>
   <g fill="#F7F7F9" stroke="#D9D9E1">
-    <rect x="584" y="154" width="174" height="26" rx="5"/>
-    <rect x="584" y="182" width="174" height="26" rx="5"/>
-    <rect x="584" y="210" width="174" height="26" rx="5"/>
-    <rect x="584" y="238" width="174" height="26" rx="5"/>
-    <rect x="584" y="266" width="174" height="26" rx="5"/>
-    <rect x="584" y="294" width="174" height="26" rx="5"/>
-    <rect x="584" y="322" width="174" height="26" rx="5"/>
-    <rect x="584" y="350" width="174" height="26" rx="5"/>
-    <rect x="584" y="378" width="174" height="26" rx="5"/>
-    <rect x="584" y="406" width="174" height="26" rx="5"/>
-    <rect x="584" y="434" width="174" height="26" rx="5"/>
-    <rect x="584" y="462" width="174" height="26" rx="5"/>
-    <rect x="584" y="490" width="174" height="26" rx="5"/>
+    <rect x="584" y="152" width="174" height="19" rx="5"/>
+    <rect x="584" y="172" width="174" height="19" rx="5"/>
+    <rect x="584" y="192" width="174" height="19" rx="5"/>
+    <rect x="584" y="212" width="174" height="19" rx="5"/>
+    <rect x="584" y="232" width="174" height="19" rx="5"/>
+    <rect x="584" y="252" width="174" height="19" rx="5"/>
+    <rect x="584" y="272" width="174" height="19" rx="5"/>
+    <rect x="584" y="292" width="174" height="19" rx="5"/>
+    <rect x="584" y="312" width="174" height="19" rx="5"/>
+    <rect x="584" y="332" width="174" height="19" rx="5"/>
+    <rect x="584" y="352" width="174" height="19" rx="5"/>
+    <rect x="584" y="372" width="174" height="19" rx="5"/>
+    <rect x="584" y="392" width="174" height="19" rx="5"/>
+    <rect x="584" y="412" width="174" height="19" rx="5"/>
+    <rect x="584" y="432" width="174" height="19" rx="5"/>
+    <rect x="584" y="452" width="174" height="19" rx="5"/>
+    <rect x="584" y="472" width="174" height="19" rx="5"/>
+    <rect x="584" y="492" width="174" height="19" rx="5"/>
+    <rect x="584" y="512" width="174" height="19" rx="5"/>
   </g>
 </svg>
