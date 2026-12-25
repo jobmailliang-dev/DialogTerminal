@@ -124,7 +124,7 @@ class DialogTerminal {
             this.SyncWindowTitle(item)
             this.SyncBarDesktop()
             this.LayoutFloaters(true, true, anchor)
-            try WinShow "ahk_id " la.hwnd
+            try DllCall("ShowWindow", "ptr", la.hwnd, "int", 5)
             this.RevealFloater(item)
             Loop 100 {
                 if DllCall("IsWindowVisible", "ptr", la.hwnd)
@@ -1375,7 +1375,7 @@ class DialogTerminal {
         for item in this.floaters {
             if item.HasOwnProp("badge")
                 item.badge.Hide()
-            try WinHide "ahk_id " item.hwnd
+            try DllCall("ShowWindow", "ptr", item.hwnd, "int", 0)
         }
         hwnd := this.floaterReturn
         if restoreFocus && hwnd && Win32.IsWindow(hwnd) && Win32.IsVisible(hwnd) && !Win32.Iconic(hwnd)
@@ -1407,7 +1407,7 @@ class DialogTerminal {
                 for item in moved
                     try Win32.MoveToDesktop(item.hwnd, this.desktop)
                 for item in this.floaters
-                    try WinHide "ahk_id " item.hwnd
+                    try DllCall("ShowWindow", "ptr", item.hwnd, "int", 0)
                 MsgBox "移动终端到当前桌面失败：" err.Message, Config.Name, "Icon!"
                 return
             }
