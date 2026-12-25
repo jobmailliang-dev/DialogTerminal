@@ -1,10 +1,12 @@
 ; Copyright (C) 2026 lei.liang
 #Requires AutoHotkey v2.0
+#Include %A_LineFile%\..\BarImages.ahk
 
 class CommandBar {
     __New(s) {
         this.scale := s, this.handlers := [], this.hwnd := 0, this.x := "", this.y := ""
         this.inputHistory := [], this.historyChoices := [], this.swallowHistoryEnter := false
+        this.images := BarImages(), this.swallowPaste := false
         this.focused := false, this.updating := false, this.suggestOpen := false, this.suggestLabels := [], this.suggestIdx := 0, this.suggestKind := ""
         this.suggestStatuses := [], this.suggestStatusFn := 0
         this.statusRefreshFn := ObjBindMethod(this, "RefreshSuggestStatus")
@@ -113,7 +115,7 @@ class CommandBar {
         style := 0x50000000 | 0x00010000 | 0x00000004 | 0x00000040 | 0x00001000
         hwnd := DllCall("CreateWindowExW", "uint", 0, "wstr", "RICHEDIT50W", "wstr", "", "uint", style
             , "int", x, "int", y, "int", w, "int", h, "ptr", parent, "ptr", 0, "ptr", hMod, "ptr", 0, "ptr")
-        CommandBar.SM(hwnd, 0x045A, 1, 0)
+        CommandBar.SM(hwnd, 0x0459, 2, 0)
         CommandBar.SM(hwnd, 0x0445, 0, 0x00000001)
         CommandBar.SM(hwnd, 0x0443, 0, CommandBar.Ref(Config.BarInputColor))
         CommandBar.SM(hwnd, 0x00C5, 2000, 0)
@@ -122,11 +124,21 @@ class CommandBar {
     }
 
     EditMessage(hwnd, msg, wParam, lParam) {
+        if msg = 0x0302 && this.images.Paste(this)
+            return 0
+        if msg = 0x0102 && wParam = 22 && (this.swallowPaste || this.images.Paste(this)) {
+            this.swallowPaste := false
+            return 0
+        }
         if this.HasOwnProp("completion") && this.InputHistoryMessage(msg, wParam)
             return 0
         if this.HasOwnProp("completion") && this.completion.Message(msg, wParam)
             return 0
         if msg = 0x0100 {
+            this.swallowPaste := wParam = 0x56 && GetKeyState("Ctrl") && !GetKeyState("Alt")
+            if (this.swallowPaste || (wParam = 0x2D && GetKeyState("Shift"))) && this.images.Paste(this)
+                return 0
+            this.swallowPaste := false
             this.swallowBack := false
             if wParam = 0x08 && (DllCall("GetAsyncKeyState", "int", 0x11, "short") & 0x8000) {
                 this.SmartDeleteBack()
@@ -285,7 +297,13 @@ class CommandBar {
     AdjustHeight() {
         if !this.editHwnd || !Win32.IsWindow(this.editHwnd)
             return
-        lines := Max(1, Min(CommandBar.SM(this.editHwnd, 0x00BA, 0, 0), Max(1, Config.BarMaxLines)))
+        lines := CommandBar.SM(this.editHwnd, 0x00BA)
+        if InStr(this.lastText, Chr(0xFFFC)) {
+            for paragraph in StrSplit(this.lastText, Chr(10))
+                if InStr(paragraph, Chr(0xFFFC))
+                    lines += 2
+        }
+        lines := Max(1, Min(lines, Config.BarMaxLines))
         SetTimer this.scrollFn, -1
         if lines = this.lines
             return
@@ -583,19 +601,25 @@ class CommandBar {
             return ""
         len := CommandBar.SM(this.editHwnd, 0x000E, 0, 0)
         buf := Buffer((len + 1) * 2, 0)
-        CommandBar.SM(this.editHwnd, 0x000D, len + 1, buf.Ptr)
-        return StrGet(buf)
+        options := Buffer(16 + 2 * A_PtrSize, 0)
+        NumPut("uint", buf.Size, "uint", 4, "uint", 1200, options)
+        CommandBar.SM(this.editHwnd, 0x045E, options.Ptr, buf.Ptr)
+        return StrReplace(StrGet(buf), Chr(13), Chr(13) Chr(10))
     }
 
     SetText(text) {
-        if !this.editHwnd || this.GetText() = text
+        if !this.editHwnd || (current := this.GetText()) == text
             return
         this.updating := true
-        buf := Buffer((StrLen(text) + 1) * 2, 0)
-        StrPut(text, buf)
-        CommandBar.SM(this.editHwnd, 0x000C, 0, buf.Ptr)
-        this.SelectRange(StrLen(text), StrLen(text))
-        this.updating := false
+        try {
+            if InStr(text, Chr(0xFFFC))
+                this.images.ReplaceText(this, current, text)
+            else {
+                CommandBar.SM(this.editHwnd, 0x000C, 0, StrPtr(text))
+                this.images.entries.Clear()
+            }
+            this.SelectRange(-1, -1)
+        } finally this.updating := false
         this.OnChange()
     }
 
@@ -1262,7 +1286,9 @@ class CommandBar {
     }
 
     Submit(*) {
-        text := Trim(this.GetText())
+        if !this.handlers.Length
+            return
+        text := Trim(this.SubmissionText(this.GetText()))
         if text = ""
             return
         for item in this.handlers
@@ -1271,6 +1297,14 @@ class CommandBar {
                 this.RememberInput(text)
                 return
             }
+    }
+
+    SubmissionText(raw) {
+        try return this.images.Resolve(raw, this.textDoc)
+        catch as err {
+            this.images.Notify("图片保存失败，未发送", err)
+            return ""
+        }
     }
 
     Place() {
@@ -1329,6 +1363,7 @@ class CommandBar {
         this.UpdateStatusHover(false)
         try SetTimer this.placeFn, 0
         this.completion.Destroy()
+        this.images.entries.Clear()
         this.HideSuggest()
         this.textDoc := 0
         for m in [0x000F, 0x0133, 0x0138]

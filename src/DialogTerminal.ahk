@@ -405,33 +405,32 @@ class DialogTerminal {
         this.bar.completion.Hide(true)
         if this.bar.SuggestActive()
             return this.ConfirmSuggest(this.bar.SuggestIndex())
-        text := this.bar.GetText()
-        if Trim(text, " `t`r`n") = ""
+        raw := this.bar.GetText()
+        if Trim(raw, " `t`r`n") = ""
             return
-        if item := this.FindSoleTokenFloater(text) {
+        if item := this.FindSoleTokenFloater(raw) {
             if this.floatersHidden
                 this.ShowFloaters()
             this.PreviewFloater(item)
             this.FocusFloater(item)
             return this.RevealFloater(item)
         }
-        if !this.FindTokenFloater(text) {
-            if this.floaters.Length = 1 && Win32.IsWindow(this.floaters[1].hwnd) {
-                if this.SendToShell(this.floaters[1], Trim(text, " `t`r`n"))
-                    this.ClearSent(text)
-                return
-            }
+        targeted := this.FindTokenFloater(StrReplace(raw, Chr(0xFFFC), " " Chr(0xFFFC)))
+        if !targeted && (this.floaters.Length != 1 || !Win32.IsWindow(this.floaters[1].hwnd))
             return this.bar.Submit()
-        }
-        if parsed := this.ParseTokenCommand(text)
-            if this.SendToShell(parsed.item, parsed.cmd)
-                this.ClearSent(text)
+        revision := this.bar.images.revision
+        text := this.bar.SubmissionText(raw)
+        if text = ""
+            return
+        parsed := targeted ? this.ParseTokenCommand(text) : {item: this.floaters[1], cmd: Trim(text, " `t`r`n")}
+        if parsed && this.SendToShell(parsed.item, parsed.cmd)
+            this.ClearSent(raw, text, revision)
     }
 
-    ClearSent(text) {
+    ClearSent(raw, text, revision) {
         this.bar.RememberInput(text)
         this.bar.completion.Remember(text)
-        if !(this.bar.GetText() == text)
+        if this.bar.images.revision != revision || !(this.bar.GetText() == raw)
             return
         prefix := ""
         if RegExMatch(Trim(text, " `t`r`n"), "^(@([^\s@]+)\s+)", &m) && this.FindFloater(m[2])

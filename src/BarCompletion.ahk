@@ -29,7 +29,7 @@ class BarCompletion {
 
     Context() {
         raw := this.bar.GetText()
-        if !this.bar.focused || this.composing || InStr(raw, "`r") || InStr(raw, "`n")
+        if !this.bar.focused || this.composing || InStr(raw, "`r") || InStr(raw, "`n") || InStr(raw, Chr(0xFFFC))
             return 0
         sel := Buffer(8, 0)
         CommandBar.SM(this.bar.editHwnd, 0x0434, 0, sel.Ptr)
