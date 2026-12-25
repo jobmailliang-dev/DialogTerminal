@@ -1,0 +1,87 @@
+; Copyright (C) 2026 lei.liang
+#Requires AutoHotkey v2.0
+
+class TerminalBadge {
+    __New(owner, text, scale) {
+        this.owner := owner, this.scale := scale, this.text := text, this.gap := Max(3, Round(6 * scale))
+        this.padX := Max(5, Round(7 * scale)), this.padY := Max(3, Round(3 * scale))
+        this.currentW := 0, this.currentH := 0, this.x := "", this.y := ""
+        this.gui := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x08080020")
+        this.gui.MarginX := 0, this.gui.MarginY := 0, this.gui.BackColor := "26313A"
+        this.control := this.gui.AddText("x0 y0 Center 0x200 cFFFFFF Background26313A", text)
+        this.control.SetFont("s9 w600", "Segoe UI")
+        this.Measure(text)
+        this.control.Move(0, 0, this.width, this.height)
+        this.hwnd := this.gui.Hwnd
+        fn := A_PtrSize = 8 ? "SetWindowLongPtrW" : "SetWindowLongW"
+        DllCall(fn, "ptr", this.hwnd, "int", -8, "ptr", owner, "ptr")
+        WinSetTransparent(236, "ahk_id " this.hwnd)
+        this.refreshFn := ObjBindMethod(this, "Update", true)
+        this.Update()
+    }
+
+    Measure(text) {
+        units := 0
+        for char in StrSplit(text)
+            units += Ord(char) > 0xFF ? 1.8 : 1
+        w := Round((units * 7 + 4) * this.scale), h := Round(14 * this.scale)
+        hdc := DllCall("GetDC", "ptr", this.control.Hwnd, "ptr")
+        if hdc {
+            font := DllCall("SendMessageW", "ptr", this.control.Hwnd, "uint", 0x31, "ptr", 0, "ptr", 0, "ptr")
+            oldFont := font ? DllCall("SelectObject", "ptr", hdc, "ptr", font, "ptr") : 0
+            size := Buffer(8, 0)
+            if DllCall("GetTextExtentPoint32W", "ptr", hdc, "wstr", text, "int", StrLen(text), "ptr", size.Ptr)
+                w := NumGet(size, 0, "int"), h := NumGet(size, 4, "int")
+            if oldFont
+                DllCall("SelectObject", "ptr", hdc, "ptr", oldFont, "ptr")
+            DllCall("ReleaseDC", "ptr", this.control.Hwnd, "ptr", hdc, "int")
+        }
+        this.width := Max(1, w + this.padX * 2), this.height := Max(1, h + this.padY * 2)
+    }
+
+    SetText(text) {
+        this.text := text, this.control.Text := text
+        this.Measure(text)
+        this.Update()
+    }
+
+    Update(force := false) {
+        if !Win32.IsWindow(this.owner) || !Win32.IsVisible(this.owner) || Win32.Iconic(this.owner)
+            return this.Hide()
+        try WinGetClientPos(&x, &y, &cw, &ch, "ahk_id " this.owner)
+        catch
+            return this.Hide()
+        if cw <= 0 || ch <= 0
+            return this.Hide()
+        w := Min(this.width, Max(1, cw - this.gap * 2))
+        h := Min(this.height, Max(1, ch - this.gap * 2))
+        bx := x + Max(0, cw - w - this.gap), by := y + Max(0, ch - h - this.gap)
+        if w != this.currentW || h != this.currentH {
+            this.control.Move(0, 0, w, h)
+            this.currentW := w, this.currentH := h
+        }
+        if !force && Win32.IsVisible(this.hwnd) && bx = this.x && by = this.y && w = this.currentW && h = this.currentH
+            return true
+        this.x := bx, this.y := by
+        after := DllCall("GetWindow", "ptr", this.owner, "uint", 3, "ptr")
+        if !after
+            after := -1
+        DllCall("SetWindowPos", "ptr", this.hwnd, "ptr", after, "int", bx, "int", by, "int", w, "int", h, "uint", 0x250)
+        return true
+    }
+
+    ScheduleRefresh() => SetTimer(this.refreshFn, -120)
+
+    Hide() {
+        if Win32.IsWindow(this.hwnd)
+            DllCall("ShowWindow", "ptr", this.hwnd, "int", 0)
+        return false
+    }
+
+    Destroy() {
+        SetTimer this.refreshFn, 0
+        if Win32.IsWindow(this.hwnd)
+            this.gui.Destroy()
+        this.owner := 0, this.hwnd := 0
+    }
+}

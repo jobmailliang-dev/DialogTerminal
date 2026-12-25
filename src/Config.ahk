@@ -40,6 +40,8 @@ class Config {
         {id: "MoveLeft", name: "切换到左侧浮窗", key: "^Left", scope: "active"},
         {id: "MoveRight", name: "切换到右侧浮窗", key: "^Right", scope: "active"},
         {id: "ZoomIn", name: "放大全部浮窗", key: "^+=", scope: "floater"},
-        {id: "ZoomOut", name: "缩小全部浮窗", key: "^+-", scope: "floater"}
+        {id: "ZoomOut", name: "缩小全部浮窗", key: "^+-", scope: "floater"},
+        {id: "ResizeUp", name: "放大当前浮窗", key: "!=", scope: "floater"},
+        {id: "ResizeDown", name: "缩小当前浮窗", key: "!-", scope: "floater"}
     ]
 }

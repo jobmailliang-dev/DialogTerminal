@@ -2,9 +2,11 @@
 ;@Ahk2Exe-SetMainIcon assets\icons\dialog-terminal.ico
 #Requires AutoHotkey v2.0
 #SingleInstance Force
+A_MaxHotkeysPerInterval := 1000
 
 #Include src\Config.ahk
 #Include src\Win32.ahk
+#Include src\Badge.ahk
 #Include src\Proc.ahk
 #Include src\HostEnv.ahk
 #Include src\Tools.ahk

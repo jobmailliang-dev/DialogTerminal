@@ -4,6 +4,7 @@
 class CommandBar {
     __New(s) {
         this.scale := s, this.handlers := [], this.hwnd := 0, this.x := "", this.y := ""
+        this.inputHistory := [], this.historyChoices := [], this.swallowHistoryEnter := false
         this.focused := false, this.updating := false, this.suggestOpen := false, this.suggestLabels := [], this.suggestIdx := 0, this.suggestKind := ""
         this.suggestStatuses := [], this.suggestStatusFn := 0
         this.statusRefreshFn := ObjBindMethod(this, "RefreshSuggestStatus")
@@ -121,6 +122,8 @@ class CommandBar {
     }
 
     EditMessage(hwnd, msg, wParam, lParam) {
+        if this.HasOwnProp("completion") && this.InputHistoryMessage(msg, wParam)
+            return 0
         if this.HasOwnProp("completion") && this.completion.Message(msg, wParam)
             return 0
         if msg = 0x0100 {
@@ -262,6 +265,8 @@ class CommandBar {
         text := this.GetText()
         if text = this.lastText
             return
+        if this.IsInputHistoryList()
+            this.HideSuggest()
         this.lastText := text
         hasAt := InStr(text, "@") > 0
         this.updating := true
@@ -708,8 +713,9 @@ class CommandBar {
         DllCall("DrawTextW", "ptr", hdc, "wstr", hint, "int", -1, "ptr", rr.Ptr, "uint", 0x826)
         lr := Buffer(16, 0)
         NumPut("int", this.padL, "int", fy, "int", NumGet(rr, 0, "int") - Round(12 * this.scale), "int", fy + this.footerH, lr)
-        left := this.suggestOpen ? (this.suggestKind = "history" ? "↑↓ 选择   Enter/Tab 回填   Esc 取消" : "↑↓ 选择   Enter 确认   Esc 取消")
-            : (this.completion.ghost != "" ? "→ 接受提示 · Tab 候选 · Enter 发送" : "Enter 发送 · Shift+Enter 换行")
+        left := this.suggestOpen ? (this.suggestKind = "history" ? "↑↓ 选择   Enter/Tab 回填   Esc 取消"
+            : this.IsInputHistoryList() ? "↑↓ 选择   Enter 应用   Esc 取消" : "↑↓ 选择   Enter 确认   Esc 取消")
+            : (this.completion.ghost != "" ? "→ 接受提示 · Tab 候选 · Enter 发送" : "Enter 发送 · ↑ 历史 · Shift+Enter 换行")
         DllCall("DrawTextW", "ptr", hdc, "wstr", left, "int", -1, "ptr", lr.Ptr, "uint", 0x8824)
         DllCall("SelectObject", "ptr", hdc, "ptr", oldFont, "ptr")
         DllCall("EndPaint", "ptr", hwnd, "ptr", ps)
@@ -1021,7 +1027,7 @@ class CommandBar {
         ih := CommandBar.SM(this.suggestLbHwnd, 0x01A1, 0, 0)
         if !ih
             ih := Round(22 * this.scale)
-        rows := Min(labels.Length, kind = "history" ? 12 : 8)
+        rows := Min(labels.Length, (kind = "history" || kind = "inputHistory") ? 12 : 8)
         pad := Round(6 * this.scale), sw := this.w, sh := rows * ih + pad * 2
         this.suggestRows := rows, this.suggestIh := ih, this.suggestPad := pad, this.suggestW := sw
         bar := this.Rect()
@@ -1110,7 +1116,8 @@ class CommandBar {
         n := this.suggestLabels.Length
         if !this.suggestOpen || !n
             return 0
-        idx := Mod(this.suggestIdx - 1 + step + n, n) + 1
+        idx := this.IsInputHistoryList() ? Max(1, Min(this.suggestIdx + step, n))
+            : Mod(this.suggestIdx - 1 + step + n, n) + 1
         this.UpdateSuggest(idx)
         return idx
     }
@@ -1128,6 +1135,7 @@ class CommandBar {
     }
 
     HideSuggest() {
+        this.historyChoices := []
         this.suggestStatuses := [], this.suggestScrollState := ""
         if this.suggestDrag {
             this.suggestDrag := false
@@ -1172,6 +1180,85 @@ class CommandBar {
         this.handlers.Push({pattern: pattern, handler: handler})
     }
 
+    RememberInput(text) {
+        if Trim(text, " `t`r`n") = ""
+            return
+        if !this.inputHistory.Length || !(this.inputHistory[1] == text)
+            this.inputHistory.InsertAt(1, text)
+        if this.inputHistory.Length > 200
+            this.inputHistory.Pop()
+    }
+
+    IsInputHistoryList() => this.suggestOpen && this.suggestKind = "inputHistory"
+
+    static HistoryModifiers() => GetKeyState("Shift", "P") || GetKeyState("Ctrl", "P")
+        || GetKeyState("Alt", "P") || GetKeyState("LWin", "P") || GetKeyState("RWin", "P")
+
+    InputHistoryMessage(msg, key) {
+        if msg = 0x0102 && key = 13 && this.swallowHistoryEnter {
+            this.swallowHistoryEnter := false
+            return true
+        }
+        if msg = 0x0100
+            this.swallowHistoryEnter := false
+        if this.IsInputHistoryList() {
+            if msg = 0x010D || msg = 0x0201 || msg = 0x020A
+                this.HideSuggest()
+            else if msg = 0x0100 && !this.completion.composing && !CommandBar.HistoryModifiers() {
+                if key = 0x26 || key = 0x28 {
+                    this.MoveSuggest(key = 0x26 ? -1 : 1)
+                    return true
+                }
+                if key = 13 {
+                    this.swallowHistoryEnter := this.AcceptInputHistory(this.SuggestIndex())
+                    return this.swallowHistoryEnter
+                }
+                if key = 0x1B {
+                    this.HideSuggest()
+                    this.completion.Hide(true)
+                    return true
+                }
+            }
+        }
+        return msg = 0x0100 && key = 0x26 && this.OpenInputHistory()
+    }
+
+    OpenInputHistory() {
+        if !this.focused || this.completion.composing || this.SuggestActive()
+            || CommandBar.HistoryModifiers() || !this.inputHistory.Length
+            return false
+        sel := Buffer(8, 0)
+        CommandBar.SM(this.editHwnd, 0x0434, 0, sel.Ptr)
+        caret := NumGet(sel, 0, "int")
+        if caret != NumGet(sel, 4, "int") || CommandBar.SM(this.editHwnd, 0x0436, 0, caret) != 0
+            return false
+        this.completion.Hide(true)
+        labels := [], choices := []
+        Loop this.inputHistory.Length {
+            text := this.inputHistory[this.inputHistory.Length - A_Index + 1]
+            choices.Push(text)
+            labels.Push(StrReplace(RegExReplace(text, "\r\n|\r|\n", " ↵ "), "`t", "    "))
+        }
+        this.historyChoices := choices
+        this.ShowSuggest(labels, labels.Length, "inputHistory")
+        return true
+    }
+
+    AcceptInputHistory(idx) {
+        if !this.IsInputHistoryList() || idx < 1 || idx > this.historyChoices.Length
+            return false
+        text := this.historyChoices[idx]
+        this.HideSuggest()
+        this.completion.Hide(true)
+        ; EM_STOPGROUPTYPING isolates the replacement from surrounding edits.
+        CommandBar.SM(this.editHwnd, 0x0458)
+        this.SelectRange(0, -1)
+        this.ReplaceSelection(text)
+        CommandBar.SM(this.editHwnd, 0x0458)
+        this.completion.Hide(true)
+        return true
+    }
+
     Submit(*) {
         text := Trim(this.GetText())
         if text = ""
@@ -1179,6 +1266,7 @@ class CommandBar {
         for item in this.handlers
             if RegExMatch(text, item.pattern, &m) {
                 item.handler.Call(text, m)
+                this.RememberInput(text)
                 return
             }
     }
