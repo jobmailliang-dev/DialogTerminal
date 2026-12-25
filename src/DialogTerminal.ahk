@@ -100,6 +100,7 @@ class DialogTerminal {
             return
         try this.desktop := Win32.CurrentDesktop(), this.desktopId := Win32.DesktopId(this.desktop)
         keepBar := this.bar && this.bar.IsForeground()
+        anchor := this.ActiveFloater()
         SetTimer this.watchFn, 0
         this.focusGrace := A_TickCount + Config.FocusGraceMs
         s := this.scale, w := Round(Config.DefaultSize * s), h := w
@@ -122,9 +123,9 @@ class DialogTerminal {
             item.badge := TerminalBadge(item.hwnd, this.ItemLabel(item), s)
             this.SyncWindowTitle(item)
             this.SyncBarDesktop()
-            if !this.TryInsertFloater(item)
-                this.LayoutFloaters(false, true)
+            this.LayoutFloaters(true, true, anchor)
             try WinShow "ahk_id " la.hwnd
+            this.RevealFloater(item)
             Loop 100 {
                 if DllCall("IsWindowVisible", "ptr", la.hwnd)
                     break
@@ -923,31 +924,10 @@ class DialogTerminal {
         }
     }
 
-    TryInsertFloater(item) {
-        if this.floaters.Length < 2
-            return false
-        this.SyncPositions()
-        s := this.scale, gap := Round(Config.GridGap * s)
-        bar := this.bar.Rect()
-        work := Win32.MonitorAt(bar.x + bar.w // 2, bar.y + bar.h // 2)
-        obs := []
-        for it in this.floaters {
-            if it = item || !Win32.IsWindow(it.hwnd) || it.x = ""
-                continue
-            obs.Push({x: it.x, y: it.y, w: it.w, h: it.h})
-        }
-        p := Layout.Insert(Layout.Area(work, bar, s), obs, item.w, item.h, gap)
-        if !p
-            return false
-        item.x := p.x, item.y := p.y
-        this.PlaceFloater(item)
-        return true
-    }
-
-    ApplyPack(items, gap, work, bar, s, scrollBottom := false) {
-        res := Layout.Pack(items, gap, work, bar, s, this.scroll.pos)
+    ApplyPack(items, gap, work, bar, s, scrollBottom := false, anchor := 0) {
+        res := Layout.Pack(items, gap, work, bar, s, this.scroll.pos, this.scroll.displayedPos, anchor)
         if scrollBottom && res.scrollMax > this.scroll.max
-            res := Layout.Pack(items, gap, work, bar, s, res.scrollMax)
+            res := Layout.Pack(items, gap, work, bar, s, res.scrollMax, this.scroll.displayedPos, anchor)
         if res.scrollMax > 0 {
             this.scroll.Show(res.x0 + res.contentW + Round(Config.ScrollbarGap * s), work.right, work.top
                 , work.bottom - work.top, s, res.scrollMax, res.scroll, res.scrollStep, this.bar.hwnd)
@@ -957,12 +937,13 @@ class DialogTerminal {
         }
         for i, item in items {
             p := res.positions[i]
+            moveOnly := Layout.HasPosition(item)
             item.x := p.x, item.y := p.y
-            this.PlaceFloater(item)
+            this.PlaceFloater(item, moveOnly)
         }
     }
 
-    LayoutFloaters(forceAll := false, scrollBottom := false) {
+    LayoutFloaters(forceAll := false, scrollBottom := false, anchor := 0) {
         this.PruneFloaters()
         this.SyncPositions()
         if !this.floaters.Length || this.floatersHidden
@@ -970,8 +951,8 @@ class DialogTerminal {
         s := this.scale, gap := Round(Config.GridGap * s)
         bar := this.bar.Rect()
         work := Win32.MonitorAt(bar.x + bar.w // 2, bar.y + bar.h // 2)
-        if forceAll {
-            this.ApplyPack(this.floaters, gap, work, bar, s, scrollBottom)
+        if forceAll || this.scroll.max > 0 {
+            this.ApplyPack(this.floaters, gap, work, bar, s, scrollBottom, anchor)
             return
         }
         fixed := [], movable := []
@@ -990,17 +971,17 @@ class DialogTerminal {
             for item in fixed
                 if item.x != ""
                     obs.Push({x: item.x, y: item.y, w: item.w, h: item.h})
-            pos := Layout.PackFree(movable, Layout.Area(work, bar, s), obs, gap)
+            pos := Layout.PackFree(movable, Layout.Area(work, bar, gap), obs, gap)
             if pos {
                 for i, item in movable {
                     item.x := pos[i].x, item.y := pos[i].y
-                    this.PlaceFloater(item)
+                    this.PlaceFloater(item, true)
                 }
                 this.scroll.Reset(), this.scroll.Hide()
                 return
             }
         }
-        this.ApplyPack(this.floaters, gap, work, bar, s, scrollBottom)
+        this.ApplyPack(this.floaters, gap, work, bar, s, scrollBottom, anchor)
     }
 
     ScrollFloaters(step, *) {
@@ -1084,12 +1065,15 @@ class DialogTerminal {
         }
     }
 
-    PlaceFloater(item) {
+    PlaceFloater(item, moveOnly := false) {
         if item.HasOwnProp("motion")
             item.motion := 0
         if !Win32.IsWindow(item.hwnd)
             return
-        Win32.Place(item.hwnd, item.x, item.y, item.w, item.h)
+        if moveOnly
+            Win32.Move(item.hwnd, item.x, item.y)
+        else
+            Win32.Place(item.hwnd, item.x, item.y, item.w, item.h)
         if item.HasOwnProp("badge")
             item.badge.Update()
         try
@@ -1150,11 +1134,11 @@ class DialogTerminal {
             return
         item := ctx.item, area := ctx.area, s := ctx.s
         factor := step > 0 ? 1.05 : 1 / 1.05
-        w := Min(area.right - area.left, Max(Round(Config.MinWidth * s), Round(item.w * factor)))
+        w := Min(ctx.work.right - area.left, Max(Round(Config.MinWidth * s), Round(item.w * factor)))
         h := Min(area.bottom - area.top, Max(Round(Config.MinHeight * s), Round(item.h * factor)))
-        if w = item.w && h = item.h && item.x >= area.left && item.y >= area.top && item.x + item.w <= area.right && item.y + item.h <= area.bottom
+        if w = item.w && h = item.h && item.x >= area.left && item.y >= area.top && item.x + item.w <= ctx.work.right && item.y + item.h <= area.bottom
             return
-        this.ApplyResize(ctx, item.x + (item.w - w) // 2, item.y + (item.h - h) // 2, w, h)
+        this.ApplyResize(ctx, item.x + (item.w - w) // 2, item.y + (item.h - h) // 2, w, h, true)
     }
 
     AdjustEdge(dir, grow := false, *) {
@@ -1165,7 +1149,7 @@ class DialogTerminal {
         size := horiz ? item.w : item.h, start := horiz ? item.x : item.y, orig := size
         fixStart := (dir = "up" || dir = "left") != grow
         if grow {
-            room := fixStart ? (horiz ? area.right : area.bottom) - start : start + size - (horiz ? area.left : area.top)
+            room := fixStart ? (horiz ? ctx.work.right : area.bottom) - start : start + size - (horiz ? area.left : area.top)
             size := Min(room, Round(size * 1.05))
             if size <= orig
                 return
@@ -1199,23 +1183,38 @@ class DialogTerminal {
         s := this.scale, gap := Round(Config.GridGap * s)
         bar := this.bar.Rect()
         work := Win32.MonitorAt(bar.x + bar.w // 2, bar.y + bar.h // 2)
-        return {item: item, area: Layout.Area(work, bar, s), work: work, bar: bar, s: s, gap: gap}
+        return {item: item, area: Layout.Area(work, bar, gap), work: work, bar: bar, s: s, gap: gap}
     }
 
-    ApplyResize(ctx, x, y, w, h) {
+    ApplyResize(ctx, x, y, w, h, centered := false) {
         item := ctx.item, area := ctx.area
         if item.preview {
             item.preview := 0
             if this.previewId = item.id
                 this.previewId := 0
         }
+        oldX := item.x, oldY := item.y, oldW := item.w, oldH := item.h
         item.x := x, item.y := y, item.w := w, item.h := h, item.moved := true
         this.PlaceFloater(item)
-        cx := Max(area.left, Min(item.x, area.right - item.w)), cy := Max(area.top, Min(item.y, area.bottom - item.h))
-        if cx != item.x || cy != item.y {
-            item.x := cx, item.y := cy
-            this.PlaceFloater(item)
+        if centered {
+            x := oldX + (oldW - item.w) // 2
+            y := oldY + (oldH - item.h) // 2
+        } else {
+            if x != oldX
+                x := oldX + oldW - item.w
+            if y != oldY
+                y := oldY + oldH - item.h
         }
+        x := Max(area.left, Min(x, ctx.work.right - item.w))
+        y := Max(area.top, Min(y, area.bottom - item.h))
+        if x != item.x || y != item.y {
+            item.x := x, item.y := y
+            this.PlaceFloater(item, true)
+        }
+        if this.scroll.max
+            return this.ApplyPack(this.floaters, ctx.gap, ctx.work, ctx.bar, ctx.s)
+        if item.x >= oldX && item.y >= oldY && item.x + item.w <= oldX + oldW && item.y + item.h <= oldY + oldH
+            return
         this.LayoutAround(item, area, ctx.work, ctx.bar, ctx.s, ctx.gap)
     }
 
@@ -1227,7 +1226,7 @@ class DialogTerminal {
             if it.moved || it.preview
                 fixed.Push({x: it.x, y: it.y, w: it.w, h: it.h})
             else
-                movable.Push({item: it, w: it.w, h: it.h})
+                movable.Push(it)
         }
         if !movable.Length {
             this.scroll.Reset(), this.scroll.Hide()
@@ -1235,12 +1234,11 @@ class DialogTerminal {
         }
         pos := Layout.PackFree(movable, area, fixed, gap)
         if pos {
-            for i, o in movable {
-                it := o.item
+            for i, it in movable {
                 if it.x = pos[i].x && it.y = pos[i].y
                     continue
                 it.x := pos[i].x, it.y := pos[i].y
-                this.PlaceFloater(it)
+                this.PlaceFloater(it, true)
             }
             this.scroll.Reset(), this.scroll.Hide()
             return
@@ -1262,15 +1260,13 @@ class DialogTerminal {
     }
 
     SmartLayout(restoreSize := false) {
-        if !restoreSize
-            this.SyncPositions()
         this.CancelMotions()
         this.bar.Clear()
         size := Round(Config.DefaultSize * this.scale)
         for item in this.floaters {
-            item.preview := 0, item.moved := false, item.x := "", item.y := ""
+            item.preview := 0, item.moved := false
             if restoreSize
-                item.w := size, item.h := size
+                item.w := size, item.h := size, item.x := "", item.y := ""
         }
         this.previewId := 0
         this.LayoutFloaters(true)

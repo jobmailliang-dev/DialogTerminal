@@ -1,8 +1,24 @@
 #Requires AutoHotkey v2.0
 #Warn All, StdOut
+#Include ..\src\Config.ahk
+#Include ..\src\Win32.ahk
 #Include ..\src\ScrollPanel.ahk
 
 OnError((err, *) => (TestLog(err.Message), ExitApp(1)))
+owner := Gui("+ToolWindow")
+initial := ScrollPanel((*) => 0)
+try {
+    for expectedX in [310, 340] {
+        initial.Show(expectedX, 600, 20, 360, 1.25, 180, 0, 80, owner.Hwnd)
+        initial.gui.GetPos(&actualX, &actualY, &width, &height)
+        if actualX != expectedX || actualY != 20 || width != Round(Config.ScrollbarWidth * 1.25) || height != 360
+            throw Error("Shown scrollbar does not occupy its requested screen rectangle")
+        initial.Hide()
+    }
+} finally {
+    initial.Destroy()
+    owner.Destroy()
+}
 state := {calls: 0}
 panel := ScrollPanel((*) => state.calls++)
 panel.gui := Gui()
@@ -19,8 +35,10 @@ try {
         {code: 6, start: 70000, want: 0},
         {code: 7, start: 500, want: 100000}
     ] {
-        panel.pos := check.start, state.calls := 0
+        panel.pos := panel.displayedPos := check.start, state.calls := 0
         panel.OnScroll(check.code, panel.bar, 0x115, panel.gui.Hwnd)
+        if panel.displayedPos != check.start
+            throw Error("A scroll request must preserve the displayed offset until placement")
         if panel.pos != check.want || state.calls != 1
             throw Error("Scroll request " check.code " produced " panel.pos "; expected " check.want)
     }
@@ -29,6 +47,9 @@ try {
     panel.OnScroll(0, 0, 0x115, panel.gui.Hwnd)
     if panel.pos != 100000 || state.calls != 0
         throw Error("End-scroll and unrelated notifications must not change layout")
+    panel.Reset()
+    if panel.pos || panel.displayedPos
+        throw Error("Reset must clear both offsets")
     TestLog "All scroll panel checks passed."
 } finally panel.Destroy()
 ExitApp 0

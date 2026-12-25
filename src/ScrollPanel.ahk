@@ -7,7 +7,7 @@ class ScrollPanel {
         this.scrollFn := ObjBindMethod(this, "OnScroll")
         this.gui := 0, this.bar := 0, this.visible := false
         this.rect := [0, 0, 0, 0], this.top := 0, this.bottom := 0
-        this.pos := 0, this.max := 0, this.step := 0
+        this.pos := 0, this.displayedPos := 0, this.max := 0, this.step := 0
     }
 
     Show(x, workRight, top, viewH, s, max, pos, step, owner) {
@@ -21,19 +21,21 @@ class ScrollPanel {
             OnMessage 0x115, this.scrollFn
         }
         this.max := max, this.pos := pos, this.step := step
+        this.displayedPos := pos
         x := Min(workRight - sbW - 2, x)
         r := [x, top, sbW, viewH], changed := !this.visible || r[1] != this.rect[1] || r[2] != this.rect[2]
             || r[3] != this.rect[3] || r[4] != this.rect[4]
         this.rect := r, this.top := top, this.bottom := top + viewH
         if changed {
-            this.gui.Move(x, top, sbW, viewH)
+            if this.visible
+                this.gui.Move(x, top, sbW, viewH)
             DllCall("MoveWindow", "ptr", this.bar, "int", 0, "int", 0, "int", sbW, "int", viewH, "int", 1)
         }
         si := Buffer(28, 0)
         NumPut("uint", 28, "uint", 0x7, "int", 0, "int", max + viewH - 1, "uint", viewH, "int", pos, si)
         DllCall("SetScrollInfo", "ptr", this.bar, "int", 2, "ptr", si, "int", 1)
         if !this.visible
-            this.gui.Show("NoActivate")
+            this.gui.Show("NoActivate x" x " y" top " w" sbW " h" viewH)
         this.visible := true
         if changed
             Win32.TopMost(this.gui.Hwnd)
@@ -46,7 +48,7 @@ class ScrollPanel {
     }
 
     Reset() {
-        this.pos := 0, this.max := 0, this.step := 0
+        this.pos := 0, this.displayedPos := 0, this.max := 0, this.step := 0
     }
 
     ScrollBy(delta) {
