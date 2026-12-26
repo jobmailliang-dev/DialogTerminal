@@ -49,7 +49,7 @@ Assert(condition, name) {
 }
 
 TestLog(text) {
-    FileAppend(text "`n", A_ScriptDir "\" RegExReplace(A_ScriptName, "\.ahk$", ".log"), "UTF-8")
+    FileAppend(text "`n", A_ScriptDir "\" RegExReplace(A_ScriptName, "i)\.(ahk|exe)$", ".log"), "UTF-8")
     try FileAppend(text "`n", "*", "UTF-8")
 }
 

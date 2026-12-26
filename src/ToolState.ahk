@@ -2,43 +2,70 @@
 #Requires AutoHotkey v2.0
 #Include Config.ahk
 #Include Tools.ahk
+;@Ahk2Exe-AddResource src\ToolHook.ahk, TOOLHOOK
 
 class ToolState {
     static Root := A_AppData "\" Config.Name
-    static Hook := ""
 
     static Init() {
-        dir := this.StateDir()
-        DirCreate dir
-        Loop Files dir "\*.state"
+        Loop Files this.StateDir() "\*.state"
             try FileDelete A_LoopFileFullPath
-        try {
-            if A_IsCompiled
-                FileInstall "src\ToolEvents.mjs", this.ExtensionPath(), true
-            else
-                FileCopy A_LineFile "\..\ToolEvents.mjs", this.ExtensionPath(), true
-            DirCreate this.OpenCodeDir()
-            FileOpen(this.OpenCodeDir() "\opencode.json", "w", "UTF-8-RAW").Write('{"plugin":["../ToolEvents.mjs"]}')
+        ; Claude's exec form keeps Git Bash from rewriting /script as a path.
+        this.Hook := '"' A_AhkPath '" /script /ErrorStdOut'
+        args := '["/script","/ErrorStdOut"'
+        for arg in A_IsCompiled ? ["*TOOLHOOK", this.StateDir()] : [this.HookPath()] {
+            this.Hook .= ' "' arg '"'
+            args .= "," this.JsonStr(arg)
         }
-        path := this.Root "\ToolHook.ahk"
-        try {
-            if A_IsCompiled
-                FileInstall "src\ToolHook.ahk", path, true
-            else
-                FileCopy A_LineFile "\..\ToolHook.ahk", path, true
-        } catch
-            return
-        this.Hook := '"' A_AhkPath '" /script /ErrorStdOut "' path '"'
+        claudeHook := '{"type":"command","command":' this.JsonStr(A_AhkPath) ',"args":' args ']}'
         hooks := ""
         for ev in ["UserPromptSubmit", "PreToolUse", "Notification", "Stop", "StopFailure", "SessionEnd"] {
             if hooks != ""
                 hooks .= ","
-            hooks .= this.JsonStr(ev) ':[{"hooks":[{"type":"command","command":' . this.JsonStr(this.Hook) . '}]}]'
+            hooks .= this.JsonStr(ev) ':[{"hooks":[' claudeHook ']}]'
         }
-        try FileOpen(this.SettingsPath(), "w", "UTF-8-RAW").Write('{"hooks":{' hooks "}}")
+        this.ClaudeJson := '{"hooks":{' hooks "}}"
+        this.Prepare("claude", true)
+        this.Prepare("opencode", true)
+    }
+
+    ; Repair missing files on launch without clearing other tabs' state.
+    static Prepare(cmd, refresh := false) {
+        try {
+            DirCreate this.StateDir()
+            plugin := cmd = "pi" || cmd = "opencode"
+            if plugin || !A_IsCompiled {
+                path := plugin ? this.ExtensionPath() : this.HookPath()
+                if DirExist(path)
+                    return false
+                if refresh || !FileExist(path) || !FileGetSize(path) {
+                    if A_IsCompiled
+                        FileInstall "src\ToolEvents.mjs", path, true
+                    else {
+                        SplitPath A_LineFile, , &sourceDir
+                        SplitPath path, &name
+                        FileCopy sourceDir "\" name, path, true
+                    }
+                }
+            }
+            if cmd = "claude"
+                this.WriteConfig(this.SettingsPath(), this.ClaudeJson)
+            if cmd = "opencode" {
+                DirCreate this.OpenCodeDir()
+                this.WriteConfig(this.OpenCodeDir() "\opencode.json", '{"plugin":["../ToolEvents.mjs"]}')
+            }
+            return true
+        }
+        return false
+    }
+
+    static WriteConfig(path, json) {
+        if !FileExist(path) || FileRead(path, "UTF-8") !== json
+            FileOpen(path, "w", "UTF-8-RAW").Write(json)
     }
 
     static StateDir() => this.Root "\state"
+    static HookPath() => this.Root "\ToolHook.ahk"
     static SettingsPath() => this.Root "\claude-hooks.json"
     static ExtensionPath() => this.Root "\ToolEvents.mjs"
     ; A space keeps wt from dropping the quotes around cmd's SET argument.
@@ -46,17 +73,17 @@ class ToolState {
 
     static Command(cmd, extra) {
         args := extra = "" ? "" : " " extra, line := cmd args
-        if cmd = "pi" && FileExist(this.ExtensionPath())
+        if !this.Prepare(cmd)
+            return line
+        if cmd = "pi"
             return 'pi --extension "' this.ExtensionPath() '"' args
-        if cmd = "opencode" && FileExist(this.OpenCodeDir() "\opencode.json") && FileExist(this.ExtensionPath()) {
+        if cmd = "opencode" {
             if RegExMatch(extra, "(^|\s)(attach|--attach|--pure|serve|web)(=|\s|$)")
                 return line
             return '( if not defined OPENCODE_CONFIG ( set "OPENCODE_CONFIG=' this.OpenCodeDir() '\opencode.json" )'
                 . ' else if not defined OPENCODE_CONFIG_DIR set "OPENCODE_CONFIG_DIR=' this.OpenCodeDir() '" ) & ' line
         }
-        if !this.Hook
-            return line
-        if cmd = "claude" && FileExist(this.SettingsPath())
+        if cmd = "claude"
             return line ' --settings "' this.SettingsPath() '"'
         if cmd != "codex" || RegExMatch(extra, "(^|\s)--(remote|cloud)(=|\s|$)")
             return line

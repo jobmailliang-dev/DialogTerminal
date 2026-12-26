@@ -3,16 +3,27 @@
 #SingleInstance Off
 #NoTrayIcon
 
-; Standalone hook, installed next to the state directory. Never echo the input.
+; The embedded hook receives the state directory from the launcher.
 try {
     id := EnvGet("DT_TAB")
     if RegExMatch(id, "^[0-9]+$") {
-        path := A_ScriptDir "\state\" id ".state"
+        dir := A_Args.Length ? A_Args[1] : A_ScriptDir "\state"
+        path := dir "\" id ".state"
         state := HookState(FileOpen("*", "r", "UTF-8").Read())
         if state != "" {
+            if !DirExist(dir)
+                DirCreate dir
             tmp := path "." DllCall("GetCurrentProcessId", "uint") ".tmp"
             FileOpen(tmp, "w", "UTF-8-RAW").Write(state)
-            FileMove tmp, path, true
+            ; A reader can briefly prevent replacing the previous state.
+            Loop 5 {
+                try {
+                    FileMove tmp, path, true
+                    ExitApp 0
+                }
+                Sleep 15
+            }
+            FileDelete tmp
         }
     }
 }

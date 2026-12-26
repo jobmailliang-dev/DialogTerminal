@@ -27,13 +27,17 @@
 ## 环境要求
 
 - Windows 10 / Windows 11
-- [AutoHotkey v2.0](https://www.autohotkey.com/)（**64 位**）
+- 源码版需要 [AutoHotkey v2.0](https://www.autohotkey.com/)（**64 位**），编译版已内含解释器。
 - 推荐安装 [Windows Terminal](https://aka.ms/terminal)（多标签页与 `Ctrl+P` 工具绑定依赖它）
 - 可选：[Clink](https://chrisant996.github.io/clink/)（命令提示符增强）
 
 DialogTerminal 本身不需要额外安装 PowerShell、Python、Node.js 或第三方 DLL。各 CLI 及其 hooks 使用各自的运行环境。
 
 ## 快速开始
+
+**分发编译版**时只需复制新版 `DialogTerminal.exe`。要使用 `Ctrl+P` 工具面板，目标电脑需装好 Windows Terminal 和相应的 CLI。首次运行会自动配置状态钩子，无需复制原电脑的 AppData 目录。移动 EXE 后请从新位置重新启动程序和工具会话。
+
+**运行源码版**时按以下步骤操作。
 
 1. 安装 AutoHotkey v2.0（64 位）。
 2. 下载或克隆本仓库，保持目录结构完整（入口脚本会通过 `src\` 加载模块）。
@@ -117,10 +121,13 @@ DialogTerminal 本身不需要额外安装 PowerShell、Python、Node.js 或第�
 
 仅通过工具面板新启动的会话会自动接入。普通 cmd 手动启动的工具不会加载这些配置。每个标签页通过 `DT_TAB` 独立上报，`%APPDATA%\DialogTerminal\state\<DT_TAB>.state` 只保存状态词。总控可见且有任务状态时，约每两秒同步一次终端进程，清除已退出工具的残留状态。
 
+钩子源码随项目保存在 `src\ToolHook.ahk` 和 `src\ToolEvents.mjs` 中。启动时自动安装到当前用户环境，每次通过 `Ctrl+P` 启动工具时检查并补齐需要的运行文件。若目录不可写，工具仍按原命令启动，该会话没有状态通知。
+
 #### Claude Code 与 Codex
 
-- Claude Code 继续通过 `--settings` 加载 `%APPDATA%\DialogTerminal\claude-hooks.json`，保留权限提示和 `StopFailure` 等事件。
-- **首次启用 Codex**：在新开的 Codex 中输入 `/hooks`，核对来自会话参数、指向 `%APPDATA%\DialogTerminal\ToolHook.ahk` 的七个命令并信任。定义变化时可能需要重新审阅。未信任、禁用 hooks 或组织策略限制都会影响上报。参见 [Codex Hooks](https://developers.openai.com/codex/hooks/)。
+- 编译版直接运行 EXE 内嵌的 `*TOOLHOOK`，命令中包含当前 `DialogTerminal.exe` 的完整路径和本机状态目录。源码版使用当前 AutoHotkey 解释器运行自动复制到 `%APPDATA%\DialogTerminal\ToolHook.ahk` 的脚本。
+- Claude Code 通过 `--settings` 加载本机生成的 `%APPDATA%\DialogTerminal\claude-hooks.json`。用 `command` 和 `args` 分开传递程序与参数，避免 Git Bash 改写 `/script`。
+- **首次启用 Codex** 时在新开的 Codex 中输入 `/hooks`，核对并信任下表中指向上述 EXE 或脚本的七个会话钩子。换电脑、移动 EXE 或切换版本后可能需要重新审阅。未信任、禁用 hooks 或组织策略限制都会影响上报。参见 [Codex Hooks](https://developers.openai.com/codex/hooks/)。
 - 本地 Codex 使用 `--no-daemon` 让每个标签页独立继承 `DT_TAB`，通过 `-c hooks.<事件>=…` 注入当前会话配置，保留已有 `notify`。DialogTerminal 不写入 Codex 全局配置。
 
 | Codex 事件 | 显示 |
@@ -249,6 +256,8 @@ DialogTerminal/
 ```
 
 脚本顶部的 `;@Ahk2Exe-SetMainIcon` 会使用 `assets\icons\dialog-terminal.ico` 作为 EXE 图标；托盘图标 `assets\icons\tray.ico` 会自动打包并在运行时释放到 `%APPDATA%\DialogTerminal\tray.ico`。
+
+请在项目根目录用上述 64 位 EXE 作为编译基底。编译器会将 Claude Code 和 Codex 共用的 `TOOLHOOK` 脚本资源及 Pi 和 OpenCode 共用的 `ToolEvents.mjs` 一起打包。更新源码后需要重新编译再分发。
 
 ### 代码约定
 

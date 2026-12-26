@@ -56,6 +56,22 @@ RunStatusTest() {
         originals[method] := Win32.GetOwnPropDesc(method)
     try {
         ToolState.Init()
+        claudeExec := '"command":' ToolState.JsonStr(A_AhkPath) ',"args":["/script","/ErrorStdOut",'
+            . (A_IsCompiled ? '"*TOOLHOOK",' ToolState.JsonStr(ToolState.StateDir()) : ToolState.JsonStr(ToolState.HookPath())) ']'
+        StrReplace(FileRead(ToolState.SettingsPath(), "UTF-8"), claudeExec, , true, &hookCount)
+        Assert(hookCount = 6, "All Claude hooks pass AHK switches without a shell")
+        Write(ToolState.StateDir() "\99.state", "running")
+        if !A_IsCompiled
+            FileDelete ToolState.HookPath()
+        Write(ToolState.SettingsPath(), "{}")
+        FileDelete ToolState.ExtensionPath()
+        FileDelete ToolState.OpenCodeDir() "\opencode.json"
+        Assert(InStr(ToolState.Command("claude", ""), "--settings") && InStr(FileRead(ToolState.SettingsPath(), "UTF-8"), claudeExec)
+            && InStr(ToolState.Command("opencode", ""), "OPENCODE_CONFIG") && ToolState.Read(99) = "running", "repair preserves other tabs")
+        FileDelete ToolState.SettingsPath()
+        DirCreate ToolState.SettingsPath()
+        Assert(ToolState.Command("claude", "--resume") = "claude --resume", "unwritable settings do not block Claude")
+        DirDelete ToolState.SettingsPath()
         flags := ToolState.CodexFlags()
         Assert(InStr(flags, "--no-daemon") && InStr(flags, "hooks.UserPromptSubmit") && InStr(flags, "hooks.Stop")
             && !InStr(flags, "bypass") && !InStr(flags, "notify="), "session flags preserve hook review and notify")
