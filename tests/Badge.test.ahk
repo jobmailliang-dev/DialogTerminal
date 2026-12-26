@@ -52,6 +52,7 @@ BadgeAtCorner(item, shown := true) {
         return true
     WinGetClientPos &x, &y, &w, &h, "ahk_id " item.hwnd
     WinGetPos &bx, &by, &bw, &bh, "ahk_id " item.badge.hwnd
+    WinGetPos &tx, &ty, &tw, &th, "ahk_id " item.badge.control.Hwnd
     above := item.hwnd
     while above && above != item.badge.hwnd
         above := DllCall("GetWindow", "ptr", above, "uint", 3, "ptr")
@@ -59,7 +60,7 @@ BadgeAtCorner(item, shown := true) {
         && Abs(by + bh - (y + h - item.badge.gap)) <= 1
         && bw = Min(item.badge.width, w - item.badge.gap * 2)
         && bh = Min(item.badge.height, h - item.badge.gap * 2)
-        && above = item.badge.hwnd
+        && tx = bx && ty = by && tw = bw && th = bh && above = item.badge.hwnd
 }
 CheckBadge(item, expected := "", shown := true) {
     Check(item.HasOwnProp("badge") && Win32.IsWindow(item.badge.hwnd), "terminal owns a live corner badge for " item.id)
@@ -115,6 +116,13 @@ RunChecks() {
         group.PreviewFloater(item)
         CheckBadge(item, String(item.id))
         group.EndPreview()
+        group.ApplyRename(item, "workstationaaaaaaaa")
+        CheckBadge(item, "workstationaaaaaaaa")
+        WinMove , , 150, 240, "ahk_id " item.hwnd
+        CheckBadge(item, "workstationaaaaaaaa")
+        Check(item.badge.currentW < item.badge.width, "long name fits within a narrow terminal")
+        WinMove , , 340, 260, "ahk_id " item.hwnd
+        CheckBadge(item, "workstationaaaaaaaa")
         group.ApplyRename(item, "中文Terminal")
         Check(WinGetTitle("ahk_id " item.hwnd) = "中文Terminal", "rename replaces the application title")
         Check(group.ItemLabel(item) = "中文Terminal" && group.FindFloater("中文Terminal") = item, "rename and named targeting stay in sync")

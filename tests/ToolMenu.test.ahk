@@ -61,7 +61,7 @@ DirCreate out
 try {
     popup.Show(item, availableTools, 1)
     Sleep 100
-    Assert(popup.open && popup.ready && popup.w = 360 && popup.h = 302, "compact popup opens at the requested size")
+    Assert(popup.open && popup.ready && popup.w = 280 && popup.h = 206, "compact popup opens at the requested size")
     Assert(WinGetControls("ahk_id " popup.gui.Hwnd).Length = 0, "no native buttons or focus rectangles")
     popup.index := 0, popup.Invalidate()
     SaveMenu(popup, out "\popup-normal.png")
@@ -117,7 +117,7 @@ try {
         popup.Show(item, [availableTools[1]], scale)
         popup.gui.GetPos(&x, &y, &w, &h)
         work := Win32.MonitorAt(x, y)
-        Assert(popup.w = Round(360*scale) && x >= work.left && y >= work.top && x+w <= work.right && y+h <= work.bottom, "DPI and work area bounds: " scale)
+        Assert(popup.w = Round(280*scale) && x >= work.left && y >= work.top && x+w <= work.right && y+h <= work.bottom, "DPI and work area bounds: " scale)
     }
     TestLog("All popup checks passed.")
 } catch as err {

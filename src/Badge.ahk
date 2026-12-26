@@ -6,12 +6,12 @@ class TerminalBadge {
         this.owner := owner, this.scale := scale, this.text := text, this.gap := Max(3, Round(6 * scale))
         this.padX := Max(5, Round(7 * scale)), this.padY := Max(3, Round(3 * scale))
         this.currentW := 0, this.currentH := 0, this.x := "", this.y := ""
-        this.gui := Gui("+AlwaysOnTop -Caption +ToolWindow +E0x08080020")
+        ; GDI measurements and SetWindowPos already use physical pixels.
+        this.gui := Gui("+AlwaysOnTop -Caption +ToolWindow -DPIScale +E0x08080020")
         this.gui.MarginX := 0, this.gui.MarginY := 0, this.gui.BackColor := "26313A"
-        this.control := this.gui.AddText("x0 y0 Center 0x200 cFFFFFF Background26313A", text)
+        this.control := this.gui.AddText("x0 y0 Center 0x200 0x4000 0x80 cFFFFFF Background26313A", text)
         this.control.SetFont("s9 w600", "Segoe UI")
         this.Measure(text)
-        this.control.Move(0, 0, this.width, this.height)
         this.hwnd := this.gui.Hwnd
         ; A cross-process HWND owner would couple our input queue to Terminal's.
         WinSetTransparent(236, "ahk_id " this.hwnd)

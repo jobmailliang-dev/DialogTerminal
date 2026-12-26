@@ -13,8 +13,9 @@ class ToolMenu {
 
     Show(item, tools, s) {
         this.Close()
-        this.scale := s, this.w := Round(360 * s), this.row := Round(42 * s), this.pad := Round(8 * s)
-        this.h := this.pad * 2 + (tools.Length + 1) * this.row + Round(34 * s)
+        this.scale := s, this.w := Round(280 * s), this.row := Round(28 * s), this.pad := Round(6 * s)
+        this.renameTop := this.pad * 2 + tools.Length * this.row
+        this.h := this.renameTop + this.row + Round(20 * s) + this.pad
         this.tools := tools.Clone(), this.items := tools.Clone(), this.items.Push(["重命名当前浮窗", ""])
         this.target := item, this.index := 1, this.hover := 0, this.pressed := 0, this.states := []
         g := Gui("+AlwaysOnTop -Caption +ToolWindow -DPIScale", Config.Name "Menu")
@@ -73,8 +74,7 @@ class ToolMenu {
         n := Floor((y - this.pad) / this.row) + 1
         if n <= this.tools.Length
             return n
-        top := this.pad + this.tools.Length * this.row + Round(8 * this.scale)
-        return y >= top && y < top + this.row ? this.items.Length : 0
+        return y >= this.renameTop && y < this.renameTop + this.row ? this.items.Length : 0
     }
 
     Message(wp, lp, msg, hwnd) {
@@ -123,30 +123,30 @@ class ToolMenu {
     ; Render at 3x resolution, then downsample once to avoid jagged icons and rounded edges.
     Render(dc) {
         this.unit := this.scale * 3
-        this.Fill(dc, "F4F4F6", 0, 0, 360, this.h / this.scale)
+        pad := this.pad / this.scale, row := this.row / this.scale, w := this.w / this.scale
+        this.Fill(dc, "F4F4F6", 0, 0, w, this.h / this.scale)
         for i, tool in this.items {
             rename := i > this.tools.Length
-            y := 8 + (i - 1) * 42 + (rename ? 8 : 0)
+            y := rename ? this.renameTop / this.scale : pad + (i - 1) * row
+            mid := y + row / 2
             if i = this.index || i = this.hover
-                this.Fill(dc, i = this.index ? "E6E6EB" : "ECECF0", 8, y, 344, 42, 6)
-            this.Icon(dc, rename ? "edit" : (tool[2] = "" ? "cmd" : tool[2]), 20, y + 12)
-            this.Text(dc, tool[1], 49, y + 4, rename ? 280 : 149, 21, 13, "34343B")
+                this.Fill(dc, i = this.index ? "E6E6EB" : "ECECF0", pad, y, w - 2 * pad, row, 5)
+            this.Icon(dc, rename ? "edit" : (tool[2] = "" ? "cmd" : tool[2]), 14, mid - 9)
+            this.Text(dc, tool[1], 40, y, 110, row, 13, "34343B")
             if rename
                 continue
-            this.Text(dc, tool[2] = "" ? "cmd" : tool[2], 49, y + 23, 149, 15, 10, "85858F")
             state := this.states[i]
             if state.bound
-                this.Text(dc, "✓", 202, y + 12, 16, 18, 11, "85858F")
+                this.Text(dc, "✓", 152, y, 16, row, 11, "85858F")
             if state.text != "" {
-                this.Fill(dc, state.color, 224, y + 18, 5, 5, 2.5)
-                this.Text(dc, state.text, 235, y + 11, 71, 20, 11, "85858F")
+                this.Fill(dc, state.color, 174, mid - 2.5, 5, 5, 2.5)
+                this.Text(dc, state.text, 184, y, 56, row, 11, "85858F")
             }
-            this.Fill(dc, "EBEBEF", 319, y + 12, 21, 19, 4)
-            this.Text(dc, String(i), 319, y + 12, 21, 19, 10, "85858F", 0x25)
+            this.Fill(dc, "EBEBEF", 246, mid - 9, 20, 18, 4)
+            this.Text(dc, String(i), 246, y, 20, row, 10, "85858F", 0x25)
         }
-        lineY := 8 + this.tools.Length * 42 + 4
-        this.Fill(dc, "DFDFE5", 16, lineY, 328, 0.5)
-        this.Text(dc, "↑↓ 选择 · Enter 确认 · 数字直达 · Esc 返回", 16, lineY + 55, 328, 18, 10, "85858F")
+        this.Fill(dc, "DFDFE5", 14, y - pad / 2, w - 28, 0.5)
+        this.Text(dc, "↑↓ 选择 · Enter 确认 · 数字直达 · Esc 返回", 14, y + row, w - 28, 20, 10, "85858F")
     }
 
     Fill(dc, color, x, y, w, h, radius := 0) {
