@@ -20,7 +20,7 @@
 - **滚动条**：排布总高度超出屏幕时右侧显示原生垂直滚动条，支持拖动、点击、悬停在滚动条上滚轮滚动，以及按住 `Ctrl` 滚轮滚动整个浮窗。
 - **命令追加**：托盘菜单「设置」可为 `Ctrl+P` 的每个 TUI 工具追加启动命令或参数，例如给 Claude Code 追加 `--dangerously-skip-permissions`，新启动的终端生效。
 - **任务栏总控台**：随浮窗一起显示/隐藏的置顶富文本输入框，位于 Windows 任务栏上方且不被重叠的终端浮窗遮挡；输入 `@` 弹出全部浮窗列表，方向键选择后回车在输入框中保留高亮的 `@名称`，再次回车聚焦该浮窗，`@名称 命令`（如 `@1 ls`）回车把命令发送到该浮窗执行；支持多行输入（`Shift+Enter` 换行）与逐行自适应的动态高度，`Ctrl+Q` 回到输入框。命令通过 `CommandBar.Register(pattern, handler)` 注册，便于后续扩展互动命令。
-- **Claude 状态标记**：`Ctrl+P` 面板中的 Claude Code 显示 `● 执行中`、`◐ 等待确认`、`★ 已完成`、`✕ 失败`（API 异常终止），状态由 Claude Code 官方 hooks 上报，通过启动参数注入临时配置，不修改用户全局设置。
+- **任务状态**：用 `Ctrl+P` 启动 Claude Code、Codex、OpenCode 或 Pi 后，可在工具面板和总控台查看状态。同一浮窗的各个工具独立显示，首次使用 Codex 需在 `/hooks` 中审阅状态钩子。
 - **环境隔离**：启动时清理从宿主进程继承的 `NO_COLOR`、`CLAUDE*`、`ANTHROPIC_*`、`TERM` 等环境变量，避免 TUI 工具失去配色或带上嵌套会话标记。
 - **托盘菜单**：显示/隐藏、设置、开机启动、使用说明、重启、退出。
 
@@ -31,7 +31,7 @@
 - 推荐安装 [Windows Terminal](https://aka.ms/terminal)（多标签页与 `Ctrl+P` 工具绑定依赖它）
 - 可选：[Clink](https://chrisant996.github.io/clink/)（命令提示符增强）
 
-不需要 PowerShell、Python、Node.js 或任何第三方 DLL。
+DialogTerminal 本身不需要额外安装 PowerShell、Python、Node.js 或第三方 DLL。各 CLI 及其 hooks 使用各自的运行环境。
 
 ## 快速开始
 
@@ -93,11 +93,11 @@
 
 ### Ctrl+P 工具面板
 
-菜单采用 360px 宽的浅灰扁平列表，随实际工具数量调整高度。整行可点击，方向键选中与鼠标悬停以柔和灰底区分；勾选表示工具绑定，独立的小圆点和文字显示 Claude 状态。底部保留重命名与操作提示。面板使用统一绘制，无原生按钮焦点框；仅内容或交互状态变化时重绘，支持 DPI 缩放。
+菜单采用 360px 宽的浅灰扁平列表，随实际工具数量调整高度。整行可点击，方向键选中与鼠标悬停以柔和灰底区分。勾选表示工具绑定，独立的小圆点和文字显示各工具的任务状态。底部保留重命名与操作提示。面板使用统一绘制，无原生按钮焦点框，仅内容或交互状态变化时重绘，支持 DPI 缩放。
 
 浮窗的应用窗口标题默认显示为 `Terminal(编号)`（系统控制台为 `命令提示符(编号)`）；重命名后直接显示自定义名称，再次重命名同步更新。右下角角标显示相同的编号或名称，通过 Windows 窗口事件跟随鼠标拖动、键盘移动及缩放，隐藏标题栏时同样生效，不使用定时轮询定位，不接收鼠标点击。仅修改应用窗口标题，标签页名称及切换标识保持不变。终端覆盖窗口标题时通过标题变化事件恢复，不使用周期性重绘。
 
-- 面板固定首项为「命令提示符 (cmd)」，其后是扫描 `PATH` 检测到的 TUI 工具：`claude`、`codex`、`opencode`、`pi`、`gemini`、`qwen`、`cursor-agent`、`aider`、`crush`、`goose`、`amp`、`droid`。
+- 面板首项为「命令提示符 (cmd)」，其后按 `PATH` 检测结果列出 `claude`、`codex`、`opencode`、`pi`。
 - 面板只操作当前激活浮窗内的标签页：
   - 每个工具与该浮窗内的一个标签页一对一绑定，可以同时运行多个工具，面板中以 ✓ 标识正在运行的工具。
   - 选择未绑定的工具时，直接在 Windows Terminal 中新建标签页执行命令（如 `wt -w 0 new-tab --title "Claude Code #2" -d "D:\work" cmd.exe /k claude`），默认工作目录取当前浮窗内首个命令提示符标签页的当前目录，不经过「先开命令行再输入命令」。
@@ -108,7 +108,38 @@
 - 手动关闭的标签页会从绑定中自动移除。
 - 面板底部提供「重命名当前浮窗」：新名称仅支持字母和中文，不能包含数字且不能与已有浮窗重名；新建浮窗仍沿用数字序号。
 - 面板会贴近当前浮窗显示并限制在显示器工作区内；点击面板外区域或切换到其他窗口时自动关闭面板并隐藏浮窗。
-- 通过 `Ctrl+P` 启动的 Claude Code 会自动追加 `--settings` 加载 `%APPDATA%\DialogTerminal\claude-hooks.json`，并注入 `DT_TAB` 环境变量定位标签页；面板据此显示 `● 执行中`、`◐ 等待确认`、`★ 已完成`、`✕ 失败`（`StopFailure` 钩子）。
+
+### 多标签页任务状态
+
+从 `Ctrl+P` 新开工具标签页，提交任务后再次按 `Ctrl+P` 查看各工具行。总控右侧的状态灯按失败、等待确认、执行中、已完成的顺序显示最高优先级，悬停查看各状态数量。点击状态灯或输入 `@`，每个浮窗右侧并排显示工具名称、状态图标和文字，例如 `Claude 已完成` 与 `Codex 执行中`。空闲工具不占位置。
+
+同一浮窗的 Claude Code 和 Codex 都在后台完成时，总控显示 2 个已完成。聚焦命令提示符时保留两个标记。切到 Claude Code 后只清除它的标记，再切到 Codex 才清除另一个。任务完成时对应标签页已在前台则视为已查看。Windows Terminal 的工具标签页使用固定标题，自动切换时经过的其他页不会被标为已读。
+
+仅通过工具面板新启动的会话会自动接入。普通 cmd 手动启动的工具不会加载这些配置。每个标签页通过 `DT_TAB` 独立上报，`%APPDATA%\DialogTerminal\state\<DT_TAB>.state` 只保存状态词。总控可见且有任务状态时，约每两秒同步一次终端进程，清除已退出工具的残留状态。
+
+#### Claude Code 与 Codex
+
+- Claude Code 继续通过 `--settings` 加载 `%APPDATA%\DialogTerminal\claude-hooks.json`，保留权限提示和 `StopFailure` 等事件。
+- **首次启用 Codex**：在新开的 Codex 中输入 `/hooks`，核对来自会话参数、指向 `%APPDATA%\DialogTerminal\ToolHook.ahk` 的七个命令并信任。定义变化时可能需要重新审阅。未信任、禁用 hooks 或组织策略限制都会影响上报。参见 [Codex Hooks](https://developers.openai.com/codex/hooks/)。
+- 本地 Codex 使用 `--no-daemon` 让每个标签页独立继承 `DT_TAB`，通过 `-c hooks.<事件>=…` 注入当前会话配置，保留已有 `notify`。DialogTerminal 不写入 Codex 全局配置。
+
+| Codex 事件 | 显示 |
+| --- | --- |
+| `UserPromptSubmit`、`PreModelRequest` | 执行中，包括重试 |
+| `PermissionRequest` | 等待确认，审批后到下一次模型请求或结束事件才更新 |
+| `PostModelRequest` 返回 `failed` | 本次请求失败，自动重试时可短暂显示失败 |
+| `Stop` | 已完成 |
+| `Interrupt`、请求取消、`SessionEnd` | 空闲 |
+
+已验证 Codex CLI 0.180.0。远程、云端及帮助中没有 `--no-daemon` 的客户端按原命令启动，不注入状态配置。Windows 下同步启动 hook 有额外耗时，长任务会随模型请求次数累积。
+
+#### Pi 与 OpenCode
+
+两者使用各自的运行环境加载 `%APPDATA%\DialogTerminal\ToolEvents.mjs`，无需手工安装插件或修改全局配置。
+
+- **Pi 1.11.0** 通过 `--extension` 加载扩展。`agent_start` 标记执行，扩展的阻塞式交互提示显示等待确认。自动重试、压缩和排队消息处理完毕后，`agent_settled` 结合最后一条助手消息判断完成、失败或中断。旧版本需要支持该事件。参见 [Pi 扩展文档](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/extensions.md)。
+- **OpenCode 1.19.6** 使用 [V1 事件插件](https://opencode.ai/v1/docs/plugins/)跟踪执行、重试、权限审批和提问。按会话 ID 区分主会话与子会话，失败或取消后的空闲事件不会覆盖结果。
+- OpenCode 优先在该标签页设置 `OPENCODE_CONFIG`。若已有自定义配置文件，则改用 `OPENCODE_CONFIG_DIR`，OpenCode 可能在专用目录初始化插件依赖。两个变量均已设置时保留原值，不自动接入。远程 `attach`、`--pure`、`serve` 和 `web` 也不注入插件。参见 [OpenCode 配置](https://opencode.ai/v1/docs/config/)。
 
 ### 设置
 
@@ -172,6 +203,9 @@ DialogTerminal/
 │   ├── SettingsDialog.ahk    # 设置窗口 GUI（终端命令 / 快捷键 / Dock运行方式）
 │   ├── DesktopManager.ahk    # Dock 运行方式、虚拟桌面分组与快捷键路由
 │   ├── Terminals.ahk         # 终端启动、标签页生命周期、工具绑定与同步
+│   ├── ToolState.ahk         # 状态配置、工具行与总控汇总
+│   ├── ToolHook.ahk          # 独立的 Claude Code / Codex 事件接收脚本
+│   ├── ToolEvents.mjs        # Pi 扩展与 OpenCode 事件插件
 │   ├── Layout.ahk            # 纯几何计算：矩形拼排、自由空块切分与浮窗坐标
 │   ├── ScrollPanel.ahk       # 原生垂直滚动条窗口与滚动消息处理
 │   ├── CommandBar.ahk        # 任务栏上方总控台输入框与命令路由
@@ -218,7 +252,7 @@ DialogTerminal/
 
 ### 代码约定
 
-- 仅使用 AutoHotkey v2.0 语法与标准库，不引入第三方依赖。
+- 主程序使用 AutoHotkey v2.0 和标准库。Pi 与 OpenCode 的扩展只用 CLI 自带运行环境的标准模块。
 - 类名与文件名保持一致；公开方法保持语义清晰，UI 状态封装在对应模块内。
 - 纯计算逻辑优先放入无副作用函数（如 `Layout.Pack`、`Layout.PackFree`、`Layout.Compute`），便于回归验证。
 - 提交信息保持简短明确，说明改动目的与影响范围。

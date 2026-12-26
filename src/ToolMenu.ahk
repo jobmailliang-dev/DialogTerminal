@@ -221,8 +221,12 @@ class ToolMenu {
 
     Pick(tool, *) {
         item := this.target
-        this.Close(true)
-        this.onPick.Call(tool, item)
+        ; The previous tab and intermediate Ctrl+Tab pages must stay unread.
+        item.switching := true
+        try {
+            this.Close(true)
+            this.onPick.Call(tool, item)
+        } finally item.switching := false
     }
 
     Rename(*) {

@@ -14,21 +14,31 @@ class Terminals {
         return this.IdSerial
     }
 
-    static Sync(item) {
+    static Processes() {
         alive := Map(), parents := Map()
         for p in Proc.Snapshot() {
             alive[p.pid] := true
             if p.name != "conhost.exe"
                 parents[p.ppid] := true
         }
+        return {alive: alive, parents: parents}
+    }
+
+    static Sync(item, processes := 0) {
+        if !processes
+            processes := this.Processes()
+        if !processes.alive.Count
+            return
         keep := []
         for tab in item.tabs {
-            if tab.pid && !alive.Has(tab.pid) {
-                ClaudeState.Clear(tab.id)
+            if tab.pid && !processes.alive.Has(tab.pid) {
+                ToolState.Clear(tab.id)
                 continue
             }
-            if tab.cmd != "" && tab.launched && tab.pid && A_TickCount - tab.runAt >= 1500 && !parents.Has(tab.pid)
+            if tab.cmd != "" && tab.launched && tab.pid && A_TickCount - tab.runAt >= 1500 && !processes.parents.Has(tab.pid) {
+                ToolState.Clear(tab.id)
                 tab.cmd := "", tab.launched := false
+            }
             keep.Push(tab)
         }
         if keep.Length != item.tabs.Length {
@@ -138,7 +148,9 @@ class Terminals {
             dir := '-d "' dir '" '
         }
         title := this.NextTitle(cmd = "" ? "FastCmd" : tool), id := this.NextId()
-        cmdline := cmd = "" ? "title " title : Settings.Append(cmd) ClaudeState.Flag(cmd)
+        cmdline := cmd = "" ? "title " title : ToolState.Command(cmd, Settings.Get(cmd))
+        if cmd != ""
+            dir .= "--suppressApplicationTitle "
         arg := '--title "' title '" ' dir HostEnv.CmdKeep() "set DT_TAB=" id "&& " cmdline
         cmds := Proc.CmdPids()
         try Run('"' wt '" -w 0 new-tab ' arg)
@@ -213,12 +225,12 @@ class Terminals {
             return
         if !closed {
             tab.bound := "", tab.tool := "命令提示符", tab.cmd := "", tab.launched := false
-            ClaudeState.Clear(tab.id)
+            ToolState.Clear(tab.id)
             this.Activate(item, item.tabs.Length)
             return
         }
         item.tabs.RemoveAt(idx)
-        ClaudeState.Clear(tab.id)
+        ToolState.Clear(tab.id)
         item.active := item.tabs.Length
         this.Activate(item, item.tabs.Length)
     }

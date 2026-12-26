@@ -20,7 +20,7 @@ class DesktopManager {
     }
 
     Start(*) {
-        ClaudeState.Init()
+        ToolState.Init()
         this.ReloadHotkeys()
         this.exitFn := ObjBindMethod(this, "Shutdown")
         OnExit this.exitFn

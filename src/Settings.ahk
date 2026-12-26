@@ -61,11 +61,6 @@ class Settings {
         return this.vals.Has(cmd) ? this.vals[cmd] : ""
     }
 
-    static Append(cmd) {
-        extra := this.Get(cmd)
-        return extra = "" ? cmd : cmd " " extra
-    }
-
     static GetKeys() {
         if !IsObject(this.keys)
             this.Load()
