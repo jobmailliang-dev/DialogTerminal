@@ -52,7 +52,7 @@ RunStatusTest() {
     ToolState.Root := A_Temp "\DT 状态 '" A_TickCount "-" DllCall("GetCurrentProcessId")
     peer := Gui("+ToolWindow"), group := DialogTerminal(0), fg := Win32.Fg()
     originals := Map(), previousCheck := HostEnv.GetOwnPropDesc("HasCommand")
-    for method in ["Fg", "ClassName", "ActiveTitle"]
+    for method in ["Fg", "ClassName"]
         originals[method] := Win32.GetOwnPropDesc(method)
     try {
         ToolState.Init()
@@ -142,18 +142,35 @@ RunStatusTest() {
         title := "FastCmd #5"
         Win32.DefineProp("Fg", {Call: (*) => peer.Hwnd})
         Win32.DefineProp("ClassName", {Call: (*) => "CASCADIA_HOSTING_WINDOW_CLASS"})
-        Win32.DefineProp("ActiveTitle", {Call: (*) => title})
-        Assert(group.StatusSummary().counts.done = 2, "foreground cmd does not acknowledge a stale active index")
+        TabQuery.DefineProp("Call", {Call: (*) => {Pending: (*) => false, Result: (*) => title, Cancel: (*) => 0}})
+        group.StatusSummary(), group.FinishTabQuery()
+        Assert(group.StatusSummary().counts.done = 2 && !group.tabQuery, "foreground cmd preserves unread tabs without repeated queries")
         title := codex.title
         group.menu.onRestoreFocus := (*) => Assert(group.StatusSummary().counts.done = 2, "restoring focus preserves both badges")
         group.menu.onPick := (*) => Assert(group.StatusSummary().counts.done = 2, "passing through a tab preserves both badges")
         group.menu.Key(2)
+        group.CheckViewed(item)
+        item.switching := true
+        group.FinishTabQuery()
+        item.switching := false
+        Assert(ToolState.Read(2) = "done", "late result during switching is ignored")
+        group.CheckViewed(item)
+        Win32.DefineProp("Fg", {Call: (*) => group.bar.hwnd})
+        group.FinishTabQuery()
+        Assert(ToolState.Read(2) = "done", "late result after losing focus is ignored")
+        Win32.DefineProp("Fg", {Call: (*) => peer.Hwnd})
         title := claude.title
+        group.CheckViewed(item), group.FinishTabQuery()
         Assert(group.StatusSummary().counts.done = 1 && ToolState.Read(1) = "" && ToolState.Read(2) = "done", "focus only acknowledges Claude")
         title := codex.title
+        group.CheckViewed(item)
         Sleep 600
         Assert(item.active = 2 && group.bar.statusState = "idle" && ToolState.Read(2) = "", "same-window tab switch acknowledges Codex")
+        EmitHook(2, "UserPromptSubmit")
+        Assert(group.StatusSummary().state = "running" && !group.tabQuery, "running tasks do not poll the terminal UI")
     } finally {
+        if TabQuery.HasOwnProp("Call")
+            TabQuery.DeleteProp("Call")
         HostEnv.DefineProp("HasCommand", previousCheck)
         for method, descriptor in originals
             Win32.DefineProp(method, descriptor)

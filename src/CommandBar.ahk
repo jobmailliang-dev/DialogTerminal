@@ -1190,11 +1190,6 @@ class CommandBar {
         this.suggestOpen := false, this.suggestLabels := [], this.suggestIdx := 0, this.suggestKind := ""
     }
 
-    SetDesktopOwner(hwnd := 0) {
-        if DllCall("GetWindow", "ptr", this.hwnd, "uint", 4, "ptr") != hwnd
-            this.gui.Opt(hwnd ? "+Owner" hwnd : "-Owner")
-    }
-
     Show() {
         if !this.hwnd || !Win32.IsWindow(this.hwnd)
             return

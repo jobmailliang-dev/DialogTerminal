@@ -66,7 +66,7 @@ class Terminals {
     }
 
     static Activate(item, idx) {
-        if idx < 1 || idx > item.tabs.Length
+        if idx < 1 || idx > item.tabs.Length || !Win32.Responsive(item.hwnd)
             return false
         tab := item.tabs[idx]
         try WinActivate "ahk_id " item.hwnd
@@ -78,6 +78,8 @@ class Terminals {
             return true
         }
         cur := Win32.ActiveTitle(item.hwnd)
+        if Win32.Fg() != item.hwnd || !Win32.Responsive(item.hwnd)
+            return false
         if cur = ""
             return this.ActivateIndex(item, idx)
         if cur != tab.title && !this.CycleToTab(item, tab.title, cur)
@@ -89,6 +91,8 @@ class Terminals {
     static CycleToTab(item, title, cur) {
         seen := Map(cur, true)
         Loop 16 {
+            if Win32.Fg() != item.hwnd
+                return false
             Send "^{Tab}"
             next := this.WaitTitle(item.hwnd, cur, title)
             if next = title
@@ -133,6 +137,8 @@ class Terminals {
     }
 
     static NewTab(item, cmd := "", tool := "") {
+        if !Win32.Responsive(item.hwnd)
+            return 0
         try WinActivate "ahk_id " item.hwnd
         if !WinWaitActive("ahk_id " item.hwnd, , 1)
             return 0
@@ -212,6 +218,8 @@ class Terminals {
         if !this.Activate(item, idx)
             return
         tab := item.tabs[idx]
+        if Win32.ActiveTitle(item.hwnd) != tab.title || Win32.Fg() != item.hwnd
+            return
         Send(HostEnv.CloseKey())
         closed := false
         Loop 20 {

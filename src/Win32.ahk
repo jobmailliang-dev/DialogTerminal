@@ -2,8 +2,6 @@
 #Requires AutoHotkey v2.0
 
 class Win32 {
-    static Uia := 0
-
     static EnableDpiAwareness() {
         try DllCall("SetThreadDpiAwarenessContext", "ptr", -4, "ptr")
     }
@@ -102,7 +100,7 @@ class Win32 {
             h := DllCall("GetWindow", "ptr", h, "uint", 2, "ptr")
         }
         for h in list
-            DllCall("ShowWindow", "ptr", h, "int", 6)
+            DllCall("ShowWindowAsync", "ptr", h, "int", 6)
     }
 
     static CursorPos() {
@@ -130,11 +128,21 @@ class Win32 {
         return StrGet(cls)
     }
 
+    ; Layout reads back the applied size. Skip a stalled peer instead of using stale geometry.
+    static Responsive(hwnd) {
+        return DllCall("SendMessageTimeoutW", "ptr", hwnd, "uint", 0, "ptr", 0, "ptr", 0
+            , "uint", 0x22, "uint", 50, "ptr", 0, "ptr")
+    }
+
     static Place(hwnd, x, y, w, h) {
+        if !this.Responsive(hwnd)
+            return false
         return DllCall("SetWindowPos", "ptr", hwnd, "ptr", 0, "int", x, "int", y, "int", w, "int", h, "uint", 0x0014)
     }
 
     static Move(hwnd, x, y) {
+        if !this.Responsive(hwnd)
+            return false
         return DllCall("SetWindowPos", "ptr", hwnd, "ptr", 0, "int", x, "int", y, "int", 0, "int", 0, "uint", 0x0015)
     }
 
@@ -148,33 +156,47 @@ class Win32 {
     }
 
     static ActiveTitle(hwnd) {
-        if !this.Uia {
-            clsid := Buffer(16), iid := Buffer(16)
-            DllCall("ole32\CLSIDFromString", "wstr", "{ff48dba4-60ef-4201-aa87-54103eef594e}", "ptr", clsid.Ptr)
-            DllCall("ole32\CLSIDFromString", "wstr", "{30cbe57d-d9d0-452a-ab13-7ac5ac4825ee}", "ptr", iid.Ptr)
-            pUIA := 0
-            if DllCall("ole32\CoCreateInstance", "ptr", clsid.Ptr, "ptr", 0, "uint", 1, "ptr", iid.Ptr, "ptr*", &pUIA, "hresult") || !pUIA
-                return ""
-            this.Uia := pUIA
+        query := TabQuery(hwnd)
+        while query.Pending()
+            Sleep 10
+        return query.Result()
+    }
+}
+
+;@Ahk2Exe-AddResource src\TabTitle.ahk, TABTITLE
+class TabQuery {
+    __New(hwnd) {
+        SplitPath A_LineFile, , &dir
+        script := A_IsCompiled ? "*TABTITLE" : dir "\TabTitle.ahk"
+        this.worker := 0, this.started := A_TickCount
+        try this.worker := ComObject("WScript.Shell").Exec('"' A_AhkPath '" /script /ErrorStdOut "' script '" ' hwnd)
+    }
+
+    Pending() {
+        if !this.worker || this.worker.Status
+            return false
+        if A_TickCount - this.started < 600
+            return true
+        this.Cancel()
+        return false
+    }
+
+    Result() {
+        if this.worker && this.worker.Status && !this.worker.ExitCode
+            try return this.worker.StdOut.ReadAll()
+        return ""
+    }
+
+    Cancel() {
+        ; WshScriptExec.Terminate waits two seconds for an unresponsive GUI.
+        if this.worker && !this.worker.Status {
+            handle := DllCall("OpenProcess", "uint", 1, "int", false, "uint", this.worker.ProcessID, "ptr")
+            if handle {
+                if !this.worker.Status
+                    DllCall("TerminateProcess", "ptr", handle, "uint", 1)
+                DllCall("CloseHandle", "ptr", handle)
+            }
         }
-        try WinGetPos(&x, &y, &w, &h, "ahk_id " hwnd)
-        catch
-            return ""
-        if !w || !h
-            return ""
-        pt := ((y + h // 2) << 32) | ((x + w // 2) & 0xFFFFFFFF)
-        fn := NumGet(NumGet(this.Uia, "ptr"), 7 * A_PtrSize, "ptr")
-        pElem := 0
-        if DllCall(fn, "ptr", this.Uia, "int64", pt, "ptr*", &pElem, "hresult") || !pElem
-            return ""
-        title := ""
-        vt := NumGet(pElem, "ptr")
-        var := Buffer(24, 0)
-        if !DllCall(NumGet(vt, 10 * A_PtrSize, "ptr"), "ptr", pElem, "int", 30005, "ptr", var.Ptr, "hresult")
-            if NumGet(var, 0, "ushort") = 8 && NumGet(var, 8, "ptr")
-                title := StrGet(NumGet(var, 8, "ptr"), "UTF-16")
-        DllCall("oleaut32\VariantClear", "ptr", var.Ptr)
-        DllCall(NumGet(vt, 2 * A_PtrSize, "ptr"), "ptr", pElem)
-        return title
+        this.worker := 0
     }
 }

@@ -18,9 +18,12 @@ class DialogTerminal {
         this.menu := ToolMenu(ObjBindMethod(this, "OnMenuPick"), ObjBindMethod(this, "OnMenuChecked"), ObjBindMethod(this, "RestoreMenuFocus"), ObjBindMethod(this, "OnMenuStatus"), ObjBindMethod(this, "OnMenuRename"))
         this.menuFromBar := false
         this.lastStatusSync := 0
+        this.tabQuery := 0, this.checkedTabs := "", this.recheckAt := 0
+        this.tabFn := ObjBindMethod(this, "FinishTabQuery")
         this.bar := 0
         this.titleHook := 0, this.visibilityHook := 0, this.titleCallback := 0
         this.titleFn := ObjBindMethod(this, "SyncWindowTitles")
+        this.badgeFn := ObjBindMethod(this, "SyncBadges")
     }
 
     Start(*) {
@@ -123,7 +126,6 @@ class DialogTerminal {
                 : (cls = "ConsoleWindowClass" ? "命令提示符" : WinGetTitle("ahk_id " item.hwnd))
             item.badge := TerminalBadge(item.hwnd, this.ItemLabel(item), s)
             this.SyncWindowTitle(item)
-            this.SyncBarDesktop()
             this.LayoutFloaters(true, true, anchor)
             try DllCall("ShowWindow", "ptr", la.hwnd, "int", 5)
             this.RevealFloater(item)
@@ -188,34 +190,53 @@ class DialogTerminal {
         return Win32.IsWindow(item.hwnd) ? ToolState.SuggestStatus(item) : []
     }
 
-    ViewedTab(item, selected := false) {
-        if !IsObject(item) || !item.HasOwnProp("tabs") || !item.tabs.Length
+    ViewedTab(item, title) {
+        if title = "" || Win32.Fg() != item.hwnd
             return 0
-        if !selected && item.HasOwnProp("switching") && item.switching
-            return 0
-        if Win32.IsWindow(item.hwnd) && Win32.ClassName(item.hwnd) = "CASCADIA_HOSTING_WINDOW_CLASS" {
-            cur := Win32.ActiveTitle(item.hwnd)
-            if cur = "" || Win32.Fg() != item.hwnd
-                return 0
-            for i, tab in item.tabs
-                if tab.title = cur {
-                    item.active := i
-                    return tab
-                }
-            return 0
+        for i, tab in item.tabs
+            if tab.title = title {
+                item.active := i
+                return tab
+            }
+        return 0
+    }
+
+    CheckViewed(item) {
+        if this.tabQuery || this.floatersHidden || Win32.Fg() != item.hwnd || (item.HasOwnProp("switching") && item.switching)
+            return
+        if Win32.ClassName(item.hwnd) != "CASCADIA_HOSTING_WINDOW_CLASS" {
+            if item.tabs.Length = 1
+                ToolState.ClearDone(item.tabs[1])
+            return
         }
-        if item.tabs.Length = 1
-            return item.tabs[1]
-        return item.HasOwnProp("active") && item.active >= 1 && item.active <= item.tabs.Length ? item.tabs[item.active] : 0
+        this.tabQuery := {item: item, reader: TabQuery(item.hwnd), stale: false}
+        SetTimer this.tabFn, 30
+    }
+
+    FinishTabQuery() {
+        job := this.tabQuery
+        if !job || job.reader.Pending()
+            return
+        SetTimer this.tabFn, 0
+        this.tabQuery := 0, item := job.item
+        if this.floatersHidden || !this.IsFloater(item.hwnd) || (item.HasOwnProp("switching") && item.switching)
+            return
+        if job.stale
+            return this.CheckViewed(item)
+        title := job.reader.Result()
+        if title != ""
+            this.recheckAt := A_TickCount + 15000
+        if ToolState.ClearDone(this.ViewedTab(item, title))
+            this.bar.RefreshStatusLight()
     }
 
     StatusSummary() {
-        fg := Win32.Fg(), items := []
+        fg := Win32.Fg(), items := [], current := 0
         for item in this.floaters {
             if !Win32.IsWindow(item.hwnd)
                 continue
             if item.hwnd = fg
-                ToolState.ClearDone(this.ViewedTab(item))
+                current := item
             items.Push(item)
         }
         ; TUI workers can exit without delivering their shutdown event.
@@ -226,7 +247,16 @@ class DialogTerminal {
                 if item.HasOwnProp("tabs") && !(item.HasOwnProp("switching") && item.switching)
                     Terminals.Sync(item, processes)
         }
-        return ToolState.Summary(items)
+        summary := ToolState.Summary(items, current)
+        ; A background tab may stay unread for hours. Recheck on changes, with a slow fallback for missed events.
+        if summary.unread = ""
+            this.checkedTabs := ""
+        else if !this.tabQuery && !(current.HasOwnProp("switching") && current.switching)
+            && (summary.unread != this.checkedTabs || A_TickCount >= this.recheckAt) {
+            this.checkedTabs := summary.unread, this.recheckAt := A_TickCount + 3000
+            this.CheckViewed(current)
+        }
+        return summary
     }
 
     OpenStatusSuggest() {
@@ -749,14 +779,38 @@ class DialogTerminal {
         hidden := A_DetectHiddenWindows
         DetectHiddenWindows true
         try {
-            if StrCompare(WinGetTitle("ahk_id " item.hwnd), title, true) != 0
-                WinSetTitle title, "ahk_id " item.hwnd
+            if StrCompare(WinGetTitle("ahk_id " item.hwnd), title, true) != 0 {
+                DllCall("SendMessageTimeoutW", "ptr", item.hwnd, "uint", 0xC, "ptr", 0, "wstr", title
+                    , "uint", 0x22, "uint", 100, "ptr", 0, "ptr")
+                return
+            }
+            return true
         } finally DetectHiddenWindows hidden
     }
 
     SyncWindowTitles() {
-        for item in this.floaters
-            try this.SyncWindowTitle(item)
+        for item in this.floaters {
+            if !item.HasOwnProp("titleDirty") || !item.titleDirty
+                continue
+            item.titleDirty := false
+            try {
+                ; Check once after our restored caption settles, including manual tab changes.
+                if this.SyncWindowTitle(item) && item.tabs.Length > 1 && Win32.Fg() = item.hwnd
+                    this.CheckViewed(item)
+            }
+        }
+    }
+
+    SyncBadges() {
+        for item in this.floaters {
+            if !item.HasOwnProp("badgeDirty") || !item.badgeDirty
+                continue
+            item.badgeDirty := false
+            if this.floatersHidden
+                item.badge.Hide()
+            else
+                item.badge.Update(true)
+        }
     }
 
     WindowChanged(hook, event, hwnd, objectId, childId, threadId, time) {
@@ -766,13 +820,15 @@ class DialogTerminal {
             return
         for item in this.floaters
             if item.hwnd = hwnd {
-                if event = 0x800C
+                if event = 0x800C {
+                    item.titleDirty := true
+                    this.checkedTabs := ""
+                    if this.tabQuery && this.tabQuery.item = item
+                        this.tabQuery.stale := true
                     SetTimer this.titleFn, -30
-                else if item.HasOwnProp("badge") {
-                    if this.floatersHidden || event = 0x8003
-                        item.badge.Hide()
-                    else
-                        item.badge.Update(true)
+                } else if item.HasOwnProp("badge") && !(item.HasOwnProp("badgeDirty") && item.badgeDirty) {
+                    item.badgeDirty := true
+                    SetTimer this.badgeFn, -1
                 }
                 return
             }
@@ -821,9 +877,11 @@ class DialogTerminal {
         fromBar := this.menuFromBar
         Terminals.LaunchTool(item, tool)
         if fromBar {
-            tab := this.ViewedTab(item, true)
-            if tab && tab.cmd = tool[2] && ToolState.ClearDone(tab)
-                this.bar.RefreshStatusLight()
+            if tool[2] != "" && ToolState.Status(item, tool[2]) = "done" && Win32.Fg() = item.hwnd {
+                tab := this.ViewedTab(item, Win32.ActiveTitle(item.hwnd))
+                if tab && tab.cmd = tool[2] && ToolState.ClearDone(tab)
+                    this.bar.RefreshStatusLight()
+            }
             this.bar.Refocus()
             this.menuFromBar := false
         }
@@ -850,32 +908,23 @@ class DialogTerminal {
         return this.menu.Active()
     }
 
-    SyncBarDesktop(*) {
+    EnsureBar() {
         if !Win32.IsWindow(this.bar.hwnd) {
             this.bar.Destroy()
             this.Start()
         }
-        owner := 0
-        for item in this.floaters {
-            if Win32.IsWindow(item.hwnd) {
-                owner := item.hwnd
-                break
-            }
-        }
-        this.bar.SetDesktopOwner(owner)
-        return owner
     }
 
     WatchFloaters(*) {
         this.CheckFloaters()
         if this.floatersHidden || !this.floaters.Length
             return
-        owner := this.SyncBarDesktop()
+        this.EnsureBar()
         try
             id := Win32.DesktopId(Win32.CurrentDesktop())
         catch
             id := this.desktopId
-        if owner && this.desktopId != id {
+        if this.desktopId != id {
             this.HideFloaters(false, true)
             return
         }
@@ -887,21 +936,22 @@ class DialogTerminal {
             this.menu.Close(false)
         }
         if this.IsBar(fg) {
+            if !this.barReturn
+                this.bar.Raise()
             this.sawFloater := true, this.barReturn := true, this.seenFocus := 0
-            this.bar.Raise()
             return
         }
         for item in this.floaters {
             if item.hwnd = fg {
-                if item != this.lastFloater || this.FloaterCovered(item.hwnd)
+                if this.seenFocus != item.hwnd || this.FloaterCovered(item.hwnd) {
                     this.RaiseFloater(item)
+                    this.bar.Raise()
+                }
                 if this.seenFocus != item.hwnd {
-                    this.seenFocus := item.hwnd
-                    if ToolState.ClearDone(this.ViewedTab(item))
-                        this.bar.RefreshStatusLight()
+                    this.seenFocus := item.hwnd, this.checkedTabs := ""
+                    this.bar.RefreshStatusLight()
                 }
                 this.lastFloater := item, this.sawFloater := true, this.barReturn := false
-                this.bar.Raise()
                 return
             }
         }
@@ -1058,6 +1108,8 @@ class DialogTerminal {
             if Win32.IsWindow(item.hwnd)
                 keep.Push(item)
             else {
+                if this.menu.target = item
+                    this.menu.Close(false)
                 if item.HasOwnProp("badge")
                     item.badge.Destroy()
                 if item = this.lastFloater
@@ -1070,7 +1122,7 @@ class DialogTerminal {
         }
         this.floaters := keep
         this.StopAnimIfIdle()
-        this.SyncBarDesktop()
+        this.EnsureBar()
         if !this.floaters.Length {
             SetTimer this.watchFn, 0
             SetTimer this.pruneFn, 0
@@ -1102,7 +1154,8 @@ class DialogTerminal {
     }
 
     RaiseFloater(item) {
-        Win32.TopMost(item.hwnd)
+        if Win32.Responsive(item.hwnd)
+            Win32.TopMost(item.hwnd)
         if item.HasOwnProp("badge")
             item.badge.Update(true)
     }
@@ -1358,6 +1411,8 @@ class DialogTerminal {
 
     FocusFloater(item, raiseBar := true) {
         hwnd := item.hwnd
+        if !Win32.Responsive(hwnd)
+            return
         try WinActivate "ahk_id " hwnd
         if !WinWaitActive("ahk_id " hwnd, , 0.15) {
             try DllCall("SwitchToThisWindow", "ptr", hwnd, "int", 1)
@@ -1391,6 +1446,9 @@ class DialogTerminal {
         else if this.IsFloater(fg)
             this.barReturn := false
         this.floatersHidden := true, this.sawFloater := false, this.autoHidden := auto
+        this.seenFocus := 0
+        if this.tabQuery
+            this.tabQuery.stale := true
         this.scroll.Hide()
         this.bar.Hide()
         this.CancelMotions(true)
@@ -1398,7 +1456,7 @@ class DialogTerminal {
         for item in this.floaters {
             if item.HasOwnProp("badge")
                 item.badge.Hide()
-            try DllCall("ShowWindow", "ptr", item.hwnd, "int", 0)
+            try DllCall("ShowWindowAsync", "ptr", item.hwnd, "int", 0)
         }
         hwnd := this.floaterReturn
         if restoreFocus && hwnd && Win32.IsWindow(hwnd) && Win32.IsVisible(hwnd) && !Win32.Iconic(hwnd)
@@ -1422,6 +1480,8 @@ class DialogTerminal {
             moved := []
             try {
                 for item in this.floaters {
+                    if !Win32.Responsive(item.hwnd)
+                        throw Error("终端暂时未响应，请稍后重试")
                     DllCall("ShowWindow", "ptr", item.hwnd, "int", 4)
                     Win32.MoveToDesktop(item.hwnd, desktop)
                     moved.Push(item)
@@ -1430,7 +1490,7 @@ class DialogTerminal {
                 for item in moved
                     try Win32.MoveToDesktop(item.hwnd, this.desktop)
                 for item in this.floaters
-                    try DllCall("ShowWindow", "ptr", item.hwnd, "int", 0)
+                    try DllCall("ShowWindowAsync", "ptr", item.hwnd, "int", 0)
                 MsgBox "移动终端到当前桌面失败：" err.Message, Config.Name, "Icon!"
                 return
             }
@@ -1439,9 +1499,12 @@ class DialogTerminal {
         toBar := this.barReturn
         this.barReturn := false
         this.floatersHidden := false, this.autoHidden := false, this.sawFloater := false, this.focusGrace := A_TickCount + Config.FocusGraceMs
-        this.SyncBarDesktop()
         this.bar.Show()
         for item in this.floaters {
+            if !Win32.Responsive(item.hwnd) {
+                DllCall("ShowWindowAsync", "ptr", item.hwnd, "int", 4)
+                continue
+            }
             try DllCall("ShowWindow", "ptr", item.hwnd, "int", 4)
             if item.HasOwnProp("badge")
                 item.badge.Update()
@@ -1454,7 +1517,7 @@ class DialogTerminal {
             if okBar
                 this.sawFloater := true, this.barReturn := true
         }
-        if !okBar {
+        if !okBar && Win32.Responsive(target.hwnd) {
             try WinActivate "ahk_id " target.hwnd
             if Win32.Fg() = target.hwnd {
                 this.sawFloater := true, this.barReturn := false
@@ -1502,6 +1565,10 @@ class DialogTerminal {
         this.visibilityHook := 0
         this.titleHook := 0
         SetTimer this.titleFn, 0
+        SetTimer this.badgeFn, 0
+        SetTimer this.tabFn, 0
+        if this.tabQuery
+            this.tabQuery.reader.Cancel(), this.tabQuery := 0
         this.CancelMotions()
         if this.titleCallback
             CallbackFree(this.titleCallback)

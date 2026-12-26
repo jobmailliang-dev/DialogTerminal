@@ -137,8 +137,8 @@ class ToolState {
         return false
     }
 
-    static Summary(items) {
-        counts := {error: 0, waiting: 0, running: 0, done: 0}, targets := Map(), seen := Map()
+    static Summary(items, current := 0) {
+        counts := {error: 0, waiting: 0, running: 0, done: 0}, targets := Map(), seen := Map(), unread := ""
         for item in items {
             if !item.HasOwnProp("tabs")
                 continue
@@ -149,6 +149,8 @@ class ToolState {
                 key := this.Read(tab.id)
                 if key != "" && counts.HasOwnProp(key) {
                     counts.%key% += 1
+                    if key = "done" && item = current
+                        unread .= ":" tab.id
                     if !targets.Has(key)
                         targets[key] := item
                 }
@@ -156,8 +158,8 @@ class ToolState {
         }
         for key in ["error", "waiting", "running", "done"]
             if counts.%key% > 0
-                return {state: key, target: targets[key], counts: counts, text: this.SummaryText(counts, key)}
-        return {state: "idle", target: 0, counts: counts, text: "暂无任务状态"}
+                return {state: key, target: targets[key], counts: counts, unread: unread, text: this.SummaryText(counts, key)}
+        return {state: "idle", target: 0, counts: counts, unread: "", text: "暂无任务状态"}
     }
 
     static SummaryText(counts, top) {

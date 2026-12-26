@@ -80,7 +80,7 @@ RunChecks() {
         Check(group.floaters.Length = 2, "a cancelled terminal can receive another close request")
 
         group.HideFloaters(false)
-        Check(!Win32.IsVisible(target.hwnd) && !Win32.IsVisible(control.hwnd), "cancelled terminals still hide with their group")
+        WaitFor(() => !Win32.IsVisible(target.hwnd) && !Win32.IsVisible(control.hwnd))
         group.ShowFloaters()
         SetTimer group.watchFn, 0
         Check(Win32.IsVisible(target.hwnd), "cancelled terminals show again")

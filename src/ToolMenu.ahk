@@ -17,7 +17,7 @@ class ToolMenu {
         this.h := this.pad * 2 + (tools.Length + 1) * this.row + Round(34 * s)
         this.tools := tools.Clone(), this.items := tools.Clone(), this.items.Push(["重命名当前浮窗", ""])
         this.target := item, this.index := 1, this.hover := 0, this.pressed := 0, this.states := []
-        g := Gui("+AlwaysOnTop -Caption +ToolWindow -DPIScale +Owner" item.hwnd, Config.Name "Menu")
+        g := Gui("+AlwaysOnTop -Caption +ToolWindow -DPIScale", Config.Name "Menu")
         g.BackColor := "F4F4F6", g.MarginX := 0, g.MarginY := 0
         this.gui := g
         fn := ObjBindMethod(this, "Message")

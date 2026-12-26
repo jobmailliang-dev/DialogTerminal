@@ -13,8 +13,7 @@ class TerminalBadge {
         this.Measure(text)
         this.control.Move(0, 0, this.width, this.height)
         this.hwnd := this.gui.Hwnd
-        fn := A_PtrSize = 8 ? "SetWindowLongPtrW" : "SetWindowLongW"
-        DllCall(fn, "ptr", this.hwnd, "int", -8, "ptr", owner, "ptr")
+        ; A cross-process HWND owner would couple our input queue to Terminal's.
         WinSetTransparent(236, "ahk_id " this.hwnd)
         this.Update()
     }

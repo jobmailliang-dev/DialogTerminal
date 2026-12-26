@@ -1,5 +1,7 @@
 # 回归验证
 
+`TerminalHang.test.ahk` 让独立的测试窗口暂停处理消息 2.5 秒，检查总控台、角标和工具菜单没有绑定外部窗口，并验证标题同步、置顶、排布、编辑、隐藏及标签页读取不会一直等待对方恢复。测试不会暂停或关闭已有终端。
+
 `ToolState.test.ahk` 在临时目录运行实际 hook 进程，回放 Claude Code 与 Codex 的事件。使用真实菜单和总控控件检查四工具并列显示、优先级、数量、按标签页清除及退出清理。无需模型或登录，结果写入 `ToolState.test.log`。
 
 该测试还检查 Claude 的独立参数、运行文件恢复和配置不可写时的启动命令。验证单文件分发时，在项目副本根目录创建只包含 `#Include tests\ToolState.test.ahk` 的入口，用与主程序相同的 AutoHotkey v2 64 位基底编译，将测试 EXE 单独放到空目录运行。它会直接调用内嵌的 `*TOOLHOOK`，并从资源恢复 `ToolEvents.mjs`。

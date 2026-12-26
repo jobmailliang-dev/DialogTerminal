@@ -119,6 +119,8 @@ DialogTerminal 本身不需要额外安装 PowerShell、Python、Node.js 或第�
 
 同一浮窗的 Claude Code 和 Codex 都在后台完成时，总控显示 2 个已完成。聚焦命令提示符时保留两个标记。切到 Claude Code 后只清除它的标记，再切到 Codex 才清除另一个。任务完成时对应标签页已在前台则视为已查看。Windows Terminal 的工具标签页使用固定标题，自动切换时经过的其他页不会被标为已读。
 
+总控台、工具菜单和角标使用独立窗口。状态刷新遇到未读完成任务时，通过后台进程确认当前标签页。读取超时或焦点已切走时保留完成标记，稍后重试。编译版已内嵌读取脚本。
+
 仅通过工具面板新启动的会话会自动接入。普通 cmd 手动启动的工具不会加载这些配置。每个标签页通过 `DT_TAB` 独立上报，`%APPDATA%\DialogTerminal\state\<DT_TAB>.state` 只保存状态词。总控可见且有任务状态时，约每两秒同步一次终端进程，清除已退出工具的残留状态。
 
 钩子源码随项目保存在 `src\ToolHook.ahk` 和 `src\ToolEvents.mjs` 中。启动时自动安装到当前用户环境，每次通过 `Ctrl+P` 启动工具时检查并补齐需要的运行文件。若目录不可写，工具仍按原命令启动，该会话没有状态通知。
@@ -203,6 +205,7 @@ DialogTerminal/
 ├── src/
 │   ├── Config.ahk            # 全局配置常量
 │   ├── Win32.ahk             # Win32 API 封装（前台窗口、光标、显示器、窗口操作）
+│   ├── TabTitle.ahk          # 独立进程读取 Windows Terminal 活动标签页
 │   ├── Proc.ahk              # 进程快照与查询
 │   ├── HostEnv.ahk           # 环境清理、PATH 工具检测、Clink / WT 路径、关闭标签按键解析
 │   ├── Tools.ahk             # TUI 工具目录与可用工具筛选

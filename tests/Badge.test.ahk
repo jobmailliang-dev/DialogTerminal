@@ -69,7 +69,7 @@ CheckBadge(item, expected := "", shown := true) {
     if shown {
         style := DllCall("GetWindowLongPtrW", "ptr", item.badge.hwnd, "int", -20, "ptr")
         Check((style & 0x08000020) = 0x08000020, "badge is click-through and does not activate")
-        Check(DllCall("GetWindow", "ptr", item.badge.hwnd, "uint", 4, "ptr") = item.hwnd, "badge is owned by its terminal")
+        Check(!DllCall("GetWindow", "ptr", item.badge.hwnd, "uint", 4, "ptr"), "badge tracks the terminal without an HWND owner")
     }
 }
 RunChecks() {

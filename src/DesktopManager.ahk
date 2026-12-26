@@ -129,11 +129,9 @@ class DesktopManager {
             this.singleGroup := 0
         }
         selected := this.CurrentGroup()
-        for group in this.groups {
-            group.SyncBarDesktop()
+        for group in this.groups
             if group != selected
                 group.HideFloaters(false)
-        }
         this.ReloadHotkeys()
     }
 
