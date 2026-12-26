@@ -42,7 +42,7 @@ class SettingsDialog {
     }
 
     Edit(x, y, w, h, value, cue := "") {
-        this.gui.SetFont("s10 c34343B norm", "Consolas")
+        this.gui.SetFont("s10 c34343B norm", "Microsoft YaHei UI")
         ed := this.gui.AddEdit("x" x " y" y " w" w " h" h " -E0x200 -Border BackgroundF7F7F9", value)
         if cue != ""
             SendMessage 0x1501, 1, StrPtr(cue), ed
