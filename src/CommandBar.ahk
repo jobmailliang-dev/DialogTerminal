@@ -555,6 +555,15 @@ class CommandBar {
         DllCall("gdiplus\GdipDeleteGraphics", "ptr", graphics)
     }
 
+    static SameBadges(a, b) {
+        if a.Length != b.Length
+            return false
+        for i, badge in a
+            if badge.name != b[i].name || badge.state != b[i].state
+                return false
+        return true
+    }
+
     RefreshSuggestStatus() {
         if this.statusSummaryFn && this.hwnd && Win32.IsWindow(this.hwnd) && Win32.IsVisible(this.hwnd)
             this.ApplySummary(this.statusSummaryFn.Call())
@@ -562,7 +571,7 @@ class CommandBar {
             return
         for idx, label in this.suggestLabels {
             status := this.suggestStatusFn.Call(idx)
-            if idx <= this.suggestStatuses.Length && status = this.suggestStatuses[idx]
+            if idx <= this.suggestStatuses.Length && CommandBar.SameBadges(status, this.suggestStatuses[idx])
                 continue
             if idx > this.suggestStatuses.Length
                 this.suggestStatuses.Push(status)
@@ -947,29 +956,31 @@ class CommandBar {
         DllCall("DeleteObject", "ptr", pen)
     }
 
-    DrawStatusBadge(dc, meta, x, y, w, h) {
+    DrawStatusBadge(dc, meta, right, y, h) {
         s := this.scale, radius := Round(5 * s)
-        brush := DllCall("CreateSolidBrush", "uint", CommandBar.Ref(meta.bg), "ptr")
-        oldBr := DllCall("SelectObject", "ptr", dc, "ptr", brush, "ptr")
-        oldPen := DllCall("SelectObject", "ptr", dc, "ptr", DllCall("GetStockObject", "int", 8, "ptr"), "ptr")
-        DllCall("RoundRect", "ptr", dc, "int", x, "int", y, "int", x + w, "int", y + h, "int", radius * 2, "int", radius * 2)
-        DllCall("SelectObject", "ptr", dc, "ptr", oldBr, "ptr")
-        DllCall("SelectObject", "ptr", dc, "ptr", oldPen, "ptr")
-        DllCall("DeleteObject", "ptr", brush)
         font := DllCall("CreateFontW", "int", -Round(11.5 * s), "int", 0, "int", 0, "int", 0, "int", 400, "uint", 0, "uint", 0, "uint", 0, "uint", 1, "uint", 0, "uint", 0, "uint", 4, "uint", 0, "wstr", "Microsoft YaHei UI", "ptr")
         oldFont := DllCall("SelectObject", "ptr", dc, "ptr", font, "ptr")
         extent := Buffer(8, 0)
         DllCall("GetTextExtentPoint32W", "ptr", dc, "wstr", meta.text, "int", StrLen(meta.text), "ptr", extent)
         icon := Round(12 * s), gap := Round(5 * s), textW := NumGet(extent, 0, "int")
-        ix := x + (w - icon - gap - textW) // 2, iy := y + (h - icon) // 2
+        pad := Round(8 * s), left := right - textW - icon - gap - pad * 2
+        brush := DllCall("CreateSolidBrush", "uint", CommandBar.Ref(meta.bg), "ptr")
+        oldBr := DllCall("SelectObject", "ptr", dc, "ptr", brush, "ptr")
+        oldPen := DllCall("SelectObject", "ptr", dc, "ptr", DllCall("GetStockObject", "int", 8, "ptr"), "ptr")
+        DllCall("RoundRect", "ptr", dc, "int", left, "int", y, "int", right, "int", y + h, "int", radius * 2, "int", radius * 2)
+        DllCall("SelectObject", "ptr", dc, "ptr", oldBr, "ptr")
+        DllCall("SelectObject", "ptr", dc, "ptr", oldPen, "ptr")
+        DllCall("DeleteObject", "ptr", brush)
+        ix := left + pad, iy := y + (h - icon) // 2
         this.DrawStatusIcon(dc, meta, ix, iy, icon)
         DllCall("SetBkMode", "ptr", dc, "int", 1)
         DllCall("SetTextColor", "ptr", dc, "uint", CommandBar.Ref(meta.fg))
         tr := Buffer(16, 0)
-        NumPut("int", ix + icon + gap, "int", y, "int", x + w - Round(4 * s), "int", y + h, tr)
+        NumPut("int", ix + icon + gap, "int", y, "int", right - Round(4 * s), "int", y + h, tr)
         DllCall("DrawTextW", "ptr", dc, "wstr", meta.text, "int", -1, "ptr", tr.Ptr, "uint", 0x824)
         DllCall("SelectObject", "ptr", dc, "ptr", oldFont, "ptr")
         DllCall("DeleteObject", "ptr", font)
+        return left
     }
 
     DrawSuggest(wParam, lParam, msg, hwnd) {
@@ -989,21 +1000,28 @@ class CommandBar {
             CommandBar.SM(handle, 0x0189, idx, label.Ptr)
             DllCall("SelectObject", "ptr", dc, "ptr", CommandBar.SM(handle, 0x0031))
             DllCall("SetBkMode", "ptr", dc, "int", 1)
-            DllCall("SetTextColor", "ptr", dc, "uint", this.cText)
             s := this.scale, inset := Round(10 * s)
             textRect := Buffer(16, 0)
             DllCall("CopyRect", "ptr", textRect, "ptr", rect)
             top := NumGet(rect, 4, "int")
             NumPut("int", NumGet(textRect, 0, "int") + inset, textRect, 0)
             NumPut("int", NumGet(textRect, 8, "int") - inset, textRect, 8)
-            meta := this.suggestKind = "floater" && idx < this.suggestStatuses.Length ? CommandBar.StatusMeta(this.suggestStatuses[idx + 1]) : 0
-            if meta {
-                badgeW := Round(88 * s), badgeH := Round(22 * s)
-                bx2 := NumGet(rect, 8, "int") - Round(12 * s), bx1 := bx2 - badgeW
+            if this.suggestKind = "floater" && idx < this.suggestStatuses.Length {
+                badges := this.suggestStatuses[idx + 1]
+                badgeH := Round(22 * s), gap := Round(6 * s)
+                right := NumGet(rect, 8, "int") - Round(12 * s)
                 by1 := top + (NumGet(rect, 12, "int") - top - badgeH) // 2
-                this.DrawStatusBadge(dc, meta, bx1, by1, badgeW, badgeH)
-                NumPut("int", bx1 - Round(10 * s), textRect, 8)
+                Loop badges.Length {
+                    badge := badges[badges.Length + 1 - A_Index]
+                    if !(meta := CommandBar.StatusMeta(badge.state))
+                        continue
+                    static short := {running: "执行", waiting: "等待", done: "完成", error: "失败"}
+                    meta.text := badge.name " " (badges.Length >= 4 ? short.%badge.state% : meta.text)
+                    right := this.DrawStatusBadge(dc, meta, right, by1, badgeH) - gap
+                    NumPut("int", right - gap, textRect, 8)
+                }
             }
+            DllCall("SetTextColor", "ptr", dc, "uint", this.cText)
             DllCall("DrawTextW", "ptr", dc, "ptr", label, "int", -1, "ptr", textRect, "uint", 0x8824)
         }
         DllCall("RestoreDC", "ptr", dc, "int", saved)

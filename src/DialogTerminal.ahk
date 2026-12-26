@@ -17,6 +17,7 @@ class DialogTerminal {
         this.scroll := ScrollPanel(ObjBindMethod(this, "LayoutFloaters"))
         this.menu := ToolMenu(ObjBindMethod(this, "OnMenuPick"), ObjBindMethod(this, "OnMenuChecked"), ObjBindMethod(this, "RestoreMenuFocus"), ObjBindMethod(this, "OnMenuStatus"), ObjBindMethod(this, "OnMenuRename"))
         this.menuFromBar := false
+        this.lastStatusSync := 0
         this.bar := 0
         this.titleHook := 0, this.visibilityHook := 0, this.titleCallback := 0
         this.titleFn := ObjBindMethod(this, "SyncWindowTitles")
@@ -182,19 +183,19 @@ class DialogTerminal {
 
     OnBarSuggestStatus(idx) {
         if idx > this.suggestItems.Length
-            return ""
+            return []
         item := this.suggestItems[idx]
-        return Win32.IsWindow(item.hwnd) ? ClaudeState.SuggestStatus(item, ["", "claude"]) : ""
+        return Win32.IsWindow(item.hwnd) ? ToolState.SuggestStatus(item) : []
     }
 
-    ViewedTab(item) {
+    ViewedTab(item, selected := false) {
         if !IsObject(item) || !item.HasOwnProp("tabs") || !item.tabs.Length
             return 0
-        if item.tabs.Length = 1
-            return item.tabs[1]
+        if !selected && item.HasOwnProp("switching") && item.switching
+            return 0
         if Win32.IsWindow(item.hwnd) && Win32.ClassName(item.hwnd) = "CASCADIA_HOSTING_WINDOW_CLASS" {
             cur := Win32.ActiveTitle(item.hwnd)
-            if cur = ""
+            if cur = "" || Win32.Fg() != item.hwnd
                 return 0
             for i, tab in item.tabs
                 if tab.title = cur {
@@ -203,6 +204,8 @@ class DialogTerminal {
                 }
             return 0
         }
+        if item.tabs.Length = 1
+            return item.tabs[1]
         return item.HasOwnProp("active") && item.active >= 1 && item.active <= item.tabs.Length ? item.tabs[item.active] : 0
     }
 
@@ -212,10 +215,18 @@ class DialogTerminal {
             if !Win32.IsWindow(item.hwnd)
                 continue
             if item.hwnd = fg
-                ClaudeState.ClearDone(item, this.ViewedTab(item))
+                ToolState.ClearDone(this.ViewedTab(item))
             items.Push(item)
         }
-        return ClaudeState.Summary(items)
+        ; TUI workers can exit without delivering their shutdown event.
+        if this.bar.statusState != "idle" && A_TickCount - this.lastStatusSync >= 2000 {
+            this.lastStatusSync := A_TickCount
+            processes := Terminals.Processes()
+            for item in items
+                if item.HasOwnProp("tabs") && !(item.HasOwnProp("switching") && item.switching)
+                    Terminals.Sync(item, processes)
+        }
+        return ToolState.Summary(items)
     }
 
     OpenStatusSuggest() {
@@ -808,6 +819,9 @@ class DialogTerminal {
         fromBar := this.menuFromBar
         Terminals.LaunchTool(item, tool)
         if fromBar {
+            tab := this.ViewedTab(item, true)
+            if tab && tab.cmd = tool[2] && ToolState.ClearDone(tab)
+                this.bar.RefreshStatusLight()
             this.bar.Refocus()
             this.menuFromBar := false
         }
@@ -818,7 +832,8 @@ class DialogTerminal {
     }
 
     OnMenuStatus(item, tool) {
-        return ClaudeState.MenuStatus(item, tool)
+        meta := CommandBar.StatusMeta(ToolState.Status(item, tool[2]))
+        return meta ? meta.text : ""
     }
 
     MenuNav(step, *) {
@@ -880,7 +895,7 @@ class DialogTerminal {
                     this.RaiseFloater(item)
                 if this.seenFocus != item.hwnd {
                     this.seenFocus := item.hwnd
-                    if ClaudeState.ClearDone(item, this.ViewedTab(item))
+                    if ToolState.ClearDone(this.ViewedTab(item))
                         this.bar.RefreshStatusLight()
                 }
                 this.lastFloater := item, this.sawFloater := true, this.barReturn := false

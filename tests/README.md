@@ -1,5 +1,9 @@
 # 回归验证
 
+`ToolState.test.ahk` 在临时目录运行实际 hook 进程，回放 Claude Code 与 Codex 的事件。使用真实菜单和总控控件检查四工具并列显示、优先级、数量、按标签页清除及退出清理。无需模型或登录，结果写入 `ToolState.test.log`。
+
+在项目根目录运行 `node --test tests/ToolEvents.test.mjs`，使用 Node.js 在临时目录加载 Pi 和 OpenCode 共用的扩展。覆盖自动重试、权限和提问并发、子会话、失败后重复空闲、取消和已读状态。无需安装 npm 依赖。
+
 `InputHistory.test.ahk` 使用真实 RichEdit 按键消息和发送替身验证历史列表从底部向上选择、浏览时保留草稿/光标、Enter 与双击应用、一次撤销覆盖、Esc 取消、多行边界与预览、目标保留、200 条上限、重复与失败过滤、IME 和候选列表优先级；另发送真实 `Ctrl+Z` 验证键盘撤销。无需 Clink，不执行终端命令，结果写入 `InputHistory.test.log`。
 
 `Layout.test.ahk` 用独立枚举检查单行和单列的插入距离，并验证混合尺寸拼排、缩小后插入、预留连续空白、负坐标、滚动可达性和重复排布稳定性。使用 AutoHotkey v2 运行，结果输出到控制台。
