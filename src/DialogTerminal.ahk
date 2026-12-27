@@ -11,7 +11,7 @@ class DialogTerminal {
         this.desktop := Win32.CurrentDesktop(), this.desktopId := Win32.DesktopId(this.desktop)
         this.manager := manager, this.floaters := [], this.floatersHidden := false
         this.lastFloater := 0, this.floaterReturn := 0, this.barReturn := false
-        this.sawFloater := false, this.focusGrace := 0, this.previewId := 0, this.suggestItems := [], this.layoutArm := 0, this.autoHidden := false, this.pinned := false, this.seenFocus := 0
+        this.sawFloater := false, this.focusGrace := 0, this.previewId := 0, this.suggestItems := [], this.pendingLayout := 0, this.autoHidden := false, this.pinned := false, this.seenFocus := 0
         this.watchFn := ObjBindMethod(this, "WatchFloaters")
         this.pruneFn := ObjBindMethod(this, "CheckFloaters")
         this.animFn := ObjBindMethod(this, "StepMotions")
@@ -1157,6 +1157,7 @@ class DialogTerminal {
         this.StopAnimIfIdle()
         this.EnsureBar()
         if !this.floaters.Length {
+            this.CancelPendingLayout()
             SetTimer this.watchFn, 0
             SetTimer this.pruneFn, 0
             this.menu.Close(false)
@@ -1352,14 +1353,25 @@ class DialogTerminal {
     ResetLayout(*) {
         if !this.FloaterShown()
             return
-        now := A_TickCount
-        if this.layoutArm && now <= this.layoutArm {
-            this.layoutArm := 0
-            this.ChooseLayout()
-            return
+        if this.pendingLayout {
+            this.CancelPendingLayout()
+            return this.ChooseLayout()
         }
-        this.layoutArm := now + Config.LayoutConfirmMs
-        this.SmartLayout()
+        this.pendingLayout := ObjBindMethod(this, "RunSingleLayout")
+        SetTimer this.pendingLayout, -Config.LayoutConfirmMs
+    }
+
+    CancelPendingLayout() {
+        if this.pendingLayout {
+            SetTimer this.pendingLayout, 0
+            this.pendingLayout := 0
+        }
+    }
+
+    RunSingleLayout() {
+        this.pendingLayout := 0
+        if this.FloaterShown()
+            this.SmartLayout()
     }
 
     SmartLayout(mode := "nearby") {
@@ -1486,6 +1498,7 @@ class DialogTerminal {
     }
 
     HideFloaters(restoreFocus := true, auto := false) {
+        this.CancelPendingLayout()
         this.menu.Close(false)
         if !auto
             this.autoHidden := false
@@ -1616,6 +1629,7 @@ class DialogTerminal {
     }
 
     Shutdown(*) {
+        this.CancelPendingLayout()
         if this.titleHook
             DllCall("UnhookWinEvent", "ptr", this.titleHook)
         if this.visibilityHook

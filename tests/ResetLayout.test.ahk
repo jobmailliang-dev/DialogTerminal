@@ -98,14 +98,18 @@ RunChecks() {
         Check(group.bar.GetText() = "@1 echo draft", "the draft is ready before layout")
 
         group.ResetLayout()
-        Sleep 100
-        Check(group.bar.GetText() = "@1 echo draft", "a single layout press keeps the command bar draft")
-        Check(!item.preview && !group.previewId, "the layout releases the preview pin")
-
+        Check(group.previewId = item.id, "first press waits without changing layout")
         SetTimer AnswerLayout, -100
         group.ResetLayout()
+        Sleep Config.LayoutConfirmMs + 100
+        Check(group.previewId = item.id, "cancelled double press never runs the single layout")
         Check(group.bar.GetText() = "@1 echo draft", "cancelling the reset prompt keeps the command bar draft")
         Check(group.BarActive(), "cancelling the reset prompt returns the focus to the command bar")
+
+        group.ResetLayout()
+        Sleep Config.LayoutConfirmMs + 100
+        Check(group.bar.GetText() = "@1 echo draft", "a single layout press keeps the command bar draft")
+        Check(!item.preview && !group.previewId, "the delayed single press releases the preview pin")
 
         WinMove 320, 240, 300, 200, "ahk_id " item.hwnd
         Sleep 150
@@ -169,7 +173,7 @@ RunChecks() {
             }
             break
         }
-        group.FocusFloater(active)
+        group.SyncPositions(), group.FocusFloater(active)
         group.ResetLayout()
         Check(active.y = work.top && Win32.Fg() = active.hwnd, "active terminal starts in the first row")
         SetTimer AnswerLayout.Bind("调整布局"), -100

@@ -111,7 +111,7 @@ class DesktopManager {
 
     OpenFloater(*) => this.HotkeyAction("Toggle")
 
-    HotkeyAction(id, *) {
+    HotkeyAction(id, key := "") {
         this.RefreshDesktop(false)
         group := this.CurrentGroup(id = "Toggle")
         if group {
@@ -119,6 +119,8 @@ class DesktopManager {
                 return
             this.lastGroup := group
             group.HotkeyAction(id)
+            if id = "ResetLayout" && key != ""
+                KeyWait LTrim(key, "$^!+#") ; Ignore auto-repeat until the main key is released.
         }
     }
 

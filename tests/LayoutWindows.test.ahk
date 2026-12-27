@@ -55,6 +55,7 @@ RunWindowLayout() {
         Assert(slot.x = small.x + small.w + gap && slot.y = work.top, "fill the opening on the right of the upper terminal")
         Assert(!group.scroll.max, "no scroll is needed")
         Press(added, keys["ResetLayout"])
+        Sleep Config.LayoutConfirmMs
         Assert(SameWindow(right, big) && SameWindow(lower, bottom) && SameWindow(upper, small) && SameWindow(added, slot)
             , "single Ctrl+Alt+M keeps positions and sizes")
 
@@ -69,9 +70,9 @@ RunWindowLayout() {
         Assert(SameWindow(right, big) && SameWindow(lower, bottom) && SameWindow(upper, small), "only the upper console shifts by the missing width")
         Assert(slot.x = expectedX + small.w + gap && slot.y = work.top && slot.w = size && slot.h = size
             , "the new default-sized terminal fits between the upper and right consoles")
-        Sleep Config.LayoutConfirmMs + 50
         WinMove expectedX + 3 * gap, small.y, , , "ahk_id " upper.hwnd
         Press(added, keys["ResetLayout"])
+        Sleep Config.LayoutConfirmMs
         Assert(SameWindow(right, big) && SameWindow(lower, bottom) && SameWindow(upper, small) && SameWindow(added, slot)
             , "Ctrl+Alt+M resolves a real overlap with the same local movement")
     } finally {

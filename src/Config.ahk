@@ -9,7 +9,7 @@ class Config {
     static MinWidth := 200
     static MinHeight := 140
     static GridGap := 8
-    static LayoutConfirmMs := 2000
+    static LayoutConfirmMs := 350
     static WatchInterval := 50
     static FocusGraceMs := 1500
     static RecallMs := 360
