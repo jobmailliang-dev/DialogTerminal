@@ -36,8 +36,10 @@ class Tray {
             dir := A_AppData "\" Config.Name
             DirCreate dir
             icon := dir "\tray.ico"
-            try FileInstall "assets\icons\tray.ico", icon, true
-            if !FileExist(icon)
+            if FileExist(icon)
+                FileDelete icon
+            FileInstall "assets\icons\tray.ico", icon, 1
+            if !FileExist(icon) || FileGetSize(icon) = 0
                 return TraySetIcon(A_ScriptFullPath, 1, true)
         }
         TraySetIcon icon, 1, true
