@@ -1021,6 +1021,8 @@ class DialogTerminal {
         for i, item in items {
             p := res.positions[i]
             moveOnly := Layout.HasPosition(item)
+            if moveOnly && item.x = p.x && item.y = p.y && !this.IsMoving(item)
+                continue
             item.x := p.x, item.y := p.y
             this.PlaceFloater(item, moveOnly)
         }

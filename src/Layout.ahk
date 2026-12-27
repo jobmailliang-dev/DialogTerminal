@@ -40,6 +40,9 @@ class Layout {
         n := items.Length
         if !n
             return {positions: [], contentW: 0, contentH: 0, scrollMax: 0, scroll: 0, scrollStep: 0, x0: 0, y0: 0}
+        res := {}
+        if this.HasPosition(items[n]) && this.KeepSlots(items, gap, res, work, bar, s, scroll, displayedScroll)
+            return res
         availW := this.AvailWidth(work, s)
         binW := availW + gap, binH := 0
         for item in items {
@@ -75,7 +78,7 @@ class Layout {
             p := pos[i]
             res.positions.Push({x: p.x + res.x0, y: p.y + res.y0})
         }
-        this.PreferNearby(items, gap, res, work, bar, s, displayedScroll)
+        this.PreferNearby(items, gap, res, work, bar, s, displayedScroll, scroll)
         if n > 1 && !res.scrollMax && !this.HasPosition(items[n])
             this.ChooseInsertion(items, gap, res, work, bar, anchor)
         return res
@@ -189,7 +192,48 @@ class Layout {
         return cost.area < best.area
     }
 
-    static PreferNearby(items, gap, res, work, bar, s, displayedScroll) {
+    ; Preserve valid slots in canvas coordinates. Only the new window needs scrollbar clearance.
+    static KeepSlots(items, gap, res, work, bar, s, scroll, displayedScroll) {
+        top := work.top - displayedScroll, bottom := top, pos := [], fixed := []
+        viewH := this.ViewHeight(work, bar, gap), overflow := false
+        for i, item in items {
+            if this.HasPosition(item) {
+                x := item.x, y := item.y
+                if x < work.left || x + item.w > work.right || y < top
+                    return false
+                rect := {x: x, y: y, w: item.w + gap, h: item.h + gap}
+                for prior in fixed
+                    if this.Overlap(rect, prior)
+                        return false
+                fixed.Push(rect)
+            } else {
+                if i = 1 || i != items.Length
+                    return false
+                ; Extend by one row, then take the highest opening to minimize extra scrolling.
+                area := {left: work.left, top: top, right: work.right - this.Margin(s) + gap
+                    , bottom: bottom + item.h + 2 * gap}
+                fr := this.BestTopLeft(this.FreeRects(area, fixed, 0), item.w + gap, item.h + gap)
+                if !fr
+                    return false
+                x := fr.x, y := fr.y
+            }
+            pos.Push({x: x, y: y + displayedScroll})
+            bottom := Max(bottom, y + item.h)
+            if y + item.h > top + viewH && x < bar.x + bar.w + gap && x + item.w + gap > bar.x
+                overflow := true
+        }
+        this.UseVisible(items, pos, res)
+        if overflow || bottom - top > work.bottom - work.top {
+            res.contentH := bottom - top, res.scrollMax := res.contentH - viewH
+            res.scroll := Max(0, Min(scroll, res.scrollMax)), res.scrollStep := Max(60, Round(120 * s))
+            res.y0 := work.top - res.scroll
+            for p in pos
+                p.y -= res.scroll
+        }
+        return true
+    }
+
+    static PreferNearby(items, gap, res, work, bar, s, displayedScroll, scroll) {
         best := this.MoveCost(items, res.positions)
         if !best.moved && !res.scrollMax
             return
@@ -216,6 +260,9 @@ class Layout {
             nearby := beside
         if nearby && res.scrollMax
             return this.UseVisible(items, nearby, res)
+        if res.scrollMax && !this.HasPosition(items[items.Length])
+            && this.KeepSlots(items, gap, res, work, bar, s, scroll, displayedScroll)
+            return
         ; After zoom there are no old positions to preserve. Keep the top-left rows.
         if !best.moved
             return

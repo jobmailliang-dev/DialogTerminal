@@ -49,8 +49,13 @@ TestSplitColumn(viewHeight, offset) {
     result := Layout.Pack(items, 8, work, bar, 1, offset)
     pos := result.positions
     Check(pos[2].x = big.x && pos[2].y = big.y - offset, "Keep the off-center right window anchored")
-    Check(pos[1].x = small.x && pos[3].x = small.x, "Align the two small windows on the left")
-    Check(pos[3].y + added.h + 8 = pos[1].y, "Move the existing window down only as far as needed")
+    if viewHeight >= small.h + added.h + 8 {
+        Check(pos[1].x = small.x && pos[3].x = small.x, "Align the two small windows on the left")
+        Check(pos[3].y + added.h + 8 = pos[1].y, "Move the existing window down only as far as needed")
+    } else {
+        Check(pos[1].x = small.x && pos[1].y = small.y - offset, "Overflow keeps both existing windows fixed")
+        Check(pos[3].y = pos[1].y + small.h + 8, "Use the shorter column before adding a full row")
+    }
     Check(small.w = 465 && small.h = 480 && big.w = 1050 && big.h = 900, "Keep original sizes")
     for i, p in pos
         items[i].x := p.x, items[i].y := p.y
@@ -142,6 +147,39 @@ TestScroll() {
     }
 }
 TestScroll()
+
+TestFullCanvas() {
+    work := {left: 0, top: 0, right: 2240, bottom: 1338}
+    bar := {x: 729, y: 1250, w: 781}, s := 125 / 96
+    ; Three uneven columns. The last column already occupies part of the scrollbar margin.
+    items := [{x: 0, y: 0, w: 704, h: 943}, {x: 85, y: 953, w: 619, h: 262}
+        , {x: 714, y: 0, w: 749, h: 222}, {x: 714, y: 249, w: 805, h: 991}
+        , {x: 1529, y: 0, w: 683, h: 250}, {x: 1529, y: 260, w: 701, h: 921}]
+    for growth in [0, 28, 112, 0] {
+        bar.y := 1250 - growth
+        res := Layout.Pack(items, 10, work, bar, s, 0)
+        Check(!Layout.MoveCost(items, res.positions).moved && res.scrollMax = growth, "Bar height changes only the viewport")
+    }
+    items.Push({w: 703, h: 703})
+    res := Layout.Pack(items, 10, work, bar, s, 0, 0, items[5])
+    Check(!Layout.MoveCost(items, res.positions).moved, "The seventh window leaves all six slots intact")
+    Check(res.positions[7].x = 0 && res.positions[7].y = 1225 && res.scrollMax = 688, "Extend below the left column by the actual overflow")
+    items[7].x := 0, items[7].y := 1225
+    offset := 0
+    for target in [688, 173, 0, 688] {
+        res := Layout.Pack(items, 10, work, bar, s, target, offset)
+        for i, p in res.positions {
+            Check(p.x = items[i].x && p.y = items[i].y + offset - target, "Scrolling translates every slot equally")
+            items[i].y := p.y
+        }
+        offset := target
+    }
+    items.Push({w: 703, h: 703})
+    res := Layout.Pack(items, 10, work, bar, s, offset, offset)
+    Check(!Layout.MoveCost(items, res.positions).moved && res.positions[8].x = items[7].w + 10
+        && res.positions[8].y + offset = 1250 && res.scrollMax = 713, "Adding while scrolled fills the next opening")
+}
+TestFullCanvas()
 
 TestZoomRows(w, h, overflow) {
     work := {left: 0, top: 0, right: 2240, bottom: 1194}
