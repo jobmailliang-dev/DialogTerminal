@@ -116,7 +116,7 @@ class CommandBar {
         hwnd := DllCall("CreateWindowExW", "uint", 0, "wstr", "RICHEDIT50W", "wstr", "", "uint", style
             , "int", x, "int", y, "int", w, "int", h, "ptr", parent, "ptr", 0, "ptr", hMod, "ptr", 0, "ptr")
         CommandBar.SM(hwnd, 0x0459, 2, 0)
-        CommandBar.SM(hwnd, 0x0445, 0, 0x00000001)
+        CommandBar.SM(hwnd, 0x0445, 0, 0x80001) ; ENM_CHANGE | ENM_SELCHANGE
         CommandBar.SM(hwnd, 0x0443, 0, CommandBar.Ref(Config.BarInputColor))
         CommandBar.SM(hwnd, 0x00C5, 2000, 0)
         CommandBar.SM(hwnd, 0x00D3, 3, 0)
@@ -158,7 +158,7 @@ class CommandBar {
             else if msg = 0x000F
                 this.completion.Draw()
             else if msg = 0x010E
-                this.OnChange()
+                this.OnChange(true)
             else if msg = 0x0101 || msg = 0x0202
                 this.completion.Schedule()
         }
@@ -222,6 +222,12 @@ class CommandBar {
     }
 
     Command(hwnd, msg, wParam, lParam) {
+        ; EN_SELCHANGE covers keyboard and mouse moves without a text edit.
+        if msg = 0x004E && this.IsInputHistoryList() && !this.updating && !this.completion.composing
+            && NumGet(lParam, "ptr") = this.editHwnd && NumGet(lParam, 2 * A_PtrSize, "uint") = 0x702 {
+            if NumGet(lParam, 3 * A_PtrSize, "int") < this.historyStart && this.lastText !== this.historyDraft
+                this.FilterInputHistory(this.lastText, true)
+        }
         if msg = 0x0201 {
             if this.StatusHit(lParam) {
                 this.ClickStatus()
@@ -271,14 +277,12 @@ class CommandBar {
         this.Invalidate()
     }
 
-    OnChange() {
+    OnChange(imeEnd := false) {
         if this.HasOwnProp("completion") && this.completion.composing
             return
         text := this.GetText()
-        if text = this.lastText
+        if text == this.lastText
             return
-        if this.IsInputHistoryList()
-            this.HideSuggest()
         this.lastText := text
         hasAt := InStr(text, "@") > 0
         this.updating := true
@@ -289,6 +293,10 @@ class CommandBar {
         this.AdjustHeight()
         this.UpdateScrollbar()
         this.SyncPlaceholder()
+        if this.IsInputHistoryList() {
+            atEnd := imeEnd ? this.historyImeAtEnd : this.AtTextEnd(text)
+            return this.FilterInputHistory(text, !atEnd)
+        }
         if this.changeFn
             this.changeFn.Call(text)
         this.completion.Schedule(true)
@@ -747,7 +755,7 @@ class CommandBar {
         lr := Buffer(16, 0)
         NumPut("int", this.padL, "int", fy, "int", NumGet(rr, 0, "int") - Round(12 * this.scale), "int", fy + this.footerH, lr)
         left := this.suggestOpen ? (this.suggestKind = "history" ? "↑↓ 选择   Enter/Tab 回填   Esc 取消"
-            : this.IsInputHistoryList() ? "↑↓ 选择   Enter 应用   Esc 取消" : "↑↓ 选择   Enter 确认   Esc 取消")
+            : this.IsInputHistoryList() ? "末尾输入筛选   ↑↓ 选择   Enter 应用   Esc 取消" : "↑↓ 选择   Enter 确认   Esc 取消")
             : (this.completion.ghost != "" ? "→ 接受提示 · Tab 候选 · Enter 发送" : "Enter 发送 · ↑ 历史 · Shift+Enter 换行")
         DllCall("DrawTextW", "ptr", hdc, "wstr", left, "int", -1, "ptr", lr.Ptr, "uint", 0x8824)
         DllCall("SelectObject", "ptr", hdc, "ptr", oldFont, "ptr")
@@ -1177,7 +1185,7 @@ class CommandBar {
     }
 
     HideSuggest() {
-        this.historyChoices := []
+        this.historyChoices := [], this.historyDraft := ""
         this.suggestStatuses := [], this.suggestScrollState := ""
         if this.suggestDrag {
             this.suggestDrag := false
@@ -1239,7 +1247,9 @@ class CommandBar {
         if msg = 0x0100
             this.swallowHistoryEnter := false
         if this.IsInputHistoryList() {
-            if msg = 0x010D || msg = 0x0201 || msg = 0x020A
+            if msg = 0x010D
+                this.historyImeAtEnd := this.AtTextEnd(this.lastText)
+            else if msg = 0x020A
                 this.HideSuggest()
             else if msg = 0x0100 && !this.completion.composing && !CommandBar.HistoryModifiers() {
                 if key = 0x26 || key = 0x28 {
@@ -1247,8 +1257,9 @@ class CommandBar {
                     return true
                 }
                 if key = 13 {
-                    this.swallowHistoryEnter := this.AcceptInputHistory(this.SuggestIndex())
-                    return this.swallowHistoryEnter
+                    this.AcceptInputHistory(this.SuggestIndex())
+                    this.swallowHistoryEnter := true
+                    return true
                 }
                 if key = 0x1B {
                     this.HideSuggest()
@@ -1270,22 +1281,42 @@ class CommandBar {
         if caret != NumGet(sel, 4, "int") || CommandBar.SM(this.editHwnd, 0x0436, 0, caret) != 0
             return false
         this.completion.Hide(true)
+        this.historyImeAtEnd := false
+        this.FilterInputHistory(this.GetText(), true)
+        return true
+    }
+
+    AtTextEnd(raw) {
+        sel := Buffer(8, 0)
+        CommandBar.SM(this.editHwnd, 0x0434, 0, sel.Ptr)
+        return NumGet(sel, 0, "int") = StrLen(StrReplace(raw, Chr(10)))
+    }
+
+    FilterInputHistory(raw, reset := false) {
+        if reset || SubStr(raw, 1, StrLen(this.historyDraft)) !== this.historyDraft {
+            this.historyDraft := raw
+            this.historyStart := StrLen(StrReplace(raw, Chr(10)))
+        }
+        query := SubStr(raw, StrLen(this.historyDraft) + 1)
         labels := [], choices := []
         Loop this.inputHistory.Length {
             text := this.inputHistory[this.inputHistory.Length - A_Index + 1]
+            if query != "" && !InStr(text, query, false)
+                continue
             choices.Push(text)
             labels.Push(StrReplace(RegExReplace(text, "\r\n|\r|\n", " ↵ "), "`t", "    "))
         }
         this.historyChoices := choices
+        if !labels.Length
+            labels.Push("无匹配记录")
         this.ShowSuggest(labels, labels.Length, "inputHistory")
-        return true
     }
 
     AcceptInputHistory(idx) {
         if !this.IsInputHistoryList() || idx < 1 || idx > this.historyChoices.Length
             return false
         text := this.historyChoices[idx]
-        if RegExMatch(this.GetText(), "^\s*@[^\s@]+", &m)
+        if RegExMatch(this.historyDraft, "^\s*@[^\s@]+", &m)
             text := m[0] " " LTrim(RegExReplace(text, "^[ `t]*@[^\s@]+[ `t]*", ""), " `t`r`n")
         this.HideSuggest()
         this.completion.Hide(true)
