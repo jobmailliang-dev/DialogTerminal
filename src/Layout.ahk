@@ -216,6 +216,9 @@ class Layout {
             nearby := beside
         if nearby && res.scrollMax
             return this.UseVisible(items, nearby, res)
+        ; After zoom there are no old positions to preserve. Keep the top-left rows.
+        if !best.moved
+            return
         ; Mirrors keep the compact footprint even if greedy placement gets stuck.
         original := res.positions
         for flip in (res.scrollMax ? [] : [1, 2, 3]) {

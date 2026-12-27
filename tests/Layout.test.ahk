@@ -143,6 +143,22 @@ TestScroll() {
 }
 TestScroll()
 
+TestZoomRows(w, h, overflow) {
+    work := {left: 0, top: 0, right: 2240, bottom: 1194}
+    bar := {x: 745, y: 1204, w: 750}
+    items := []
+    Loop 4
+        items.Push({x: "", y: "", w: w, h: h})
+    res := Layout.Pack(items, 10, work, bar, 1.25, 0)
+    Check(res.scrollMax = overflow, "Scroll only for vertical overflow")
+    left := (work.right - 3 * w - 20) // 2
+    for i, p in res.positions
+        Check(p.x = left + Mod(i - 1, 3) * (w + 10) && p.y = res.y0 + (i = 4) * (h + 10)
+            , "Zoom keeps three windows centered in the first row and the fourth below the first")
+}
+TestZoomRows(594, 590, 0)
+TestZoomRows(625, 594, 4)
+
 CheckVisible(items, result, work, gap) {
     Check(!result.scrollMax && items.Length = result.positions.Length, "All terminals should fit in the viewport")
     for i, p in result.positions {
