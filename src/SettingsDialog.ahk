@@ -56,23 +56,29 @@ class SettingsDialog {
         NumPut "uint", 1, startup
         DllCall "gdiplus\GdiplusStartup", "ptr*", &token, "ptr", startup, "ptr", 0
         this.gdipToken := token
-        this.gui := g := Gui("-MaximizeBox -MinimizeBox", Config.Name " 设置")
+        ; WS_EX_COMPOSITED 让背景和叠加的原生控件一起呈现。
+        this.gui := g := Gui("-MaximizeBox -MinimizeBox +E0x02000000", Config.Name " 设置")
         g.BackColor := "F4F4F6"
         g.MarginX := 0, g.MarginY := 0
-        this.assets := SettingsDialog.AssetDir(), this.page := 1
-        this.buttons := Map(), this.pages := [[], [], [], []], this.navButtons := []
+        this.page := 1, this.buttons := Map(), this.pages := [], this.navButtons := []
         this.toolEdits := Map(), this.hkEdits := Map(), this.hkDefaults := Map(), this.previews := Map()
         this.originalTools := Map(), this.originalKeys := Map(), this.originalMode := Settings.BarAllDesktops()
         this.mode := this.originalMode, this.originalCmd := Settings.UseWindowsCmd(), this.useCmd := this.originalCmd
         this.originalWt := Settings.WtPath(), this.ready := false
-        this.background := g.AddPicture("x0 y0 w860 h600", this.assets "\commands.png")
         this.Text(52, 24, 130, 25, "DialogTerminal", 10, "242429", true)
         this.Text(20, 76, 148, 20, "配置管理", 9, "777780")
-        for i, name in ["终端命令", "快捷键", "Dock 运行方式", "设置"]
-            this.navButtons.Push(this.Button(12, 108 + (i - 1) * 46, 166, 38, name, "nav", ObjBindMethod(this, "SelectPage", i), i))
+        items := [
+            {file: "commands", name: "终端命令", hint: "追加启动参数，留空使用默认命令。"},
+            {file: "hotkeys", name: "快捷键", hint: "支持 Ctrl / Alt / Shift / Win 组合；滚轮写「滚轮」，方向键写「方向键」。"},
+            {file: "dock", name: "Dock 运行方式", hint: "设置终端与总控台在 Windows 虚拟桌面中的运行方式。"},
+            {file: "settings", name: "设置", hint: "设置默认终端的启动方式。"}
+        ]
+        for i, item in items {
+            this.navButtons.Push(this.Button(12, 108 + (i - 1) * 46, 166, 38, item.name, "nav", ObjBindMethod(this, "SelectPage", i), i))
+            this.pages.Push([this.Text(218, 24, 618, 32, item.name, 18, "242429", true),
+                this.Text(218, 68, 618, 26, item.hint, 9, "696974")])
+        }
         this.Text(20, 562, 150, 23, "Esc 关闭", 9, "777780")
-        this.title := this.Text(218, 24, 618, 32, "终端命令", 18, "242429", true)
-        this.subtitle := this.Text(218, 68, 618, 26, "追加启动参数，留空使用默认命令。", 9, "696974")
         this.BuildCommands()
         this.BuildHotkeys()
         this.BuildDock()
@@ -80,12 +86,18 @@ class SettingsDialog {
         this.status := this.Text(218, 563, 408, 23, "无未保存的修改", 9, "777780")
         this.cancel := this.Button(642, 558, 82, 30, "取消", "secondary", ObjBindMethod(this, "Close"))
         this.saveButton := this.Button(736, 558, 100, 30, "保存", "primary", ObjBindMethod(this, "Save"))
+        ; 合成窗口按 Z 序从底往上绘制，最后创建的背景位于控件下方。
+        assets := SettingsDialog.AssetDir()
+        for i, page in this.pages {
+            page.Push(g.AddPicture("x0 y0 w860 h600", assets "\" items[i].file ".png"))
+            if i != this.page
+                this.SetPageVisible(i, false)
+        }
         g.OnEvent("Escape", ObjBindMethod(this, "Close"))
         g.OnEvent("Close", ObjBindMethod(this, "Close"))
         this.drawFn := ObjBindMethod(this, "DrawButton")
         OnMessage(0x2B, this.drawFn)
         this.ready := true
-        this.SelectPage(1)
         g.Show("Center w860 h600")
         SendMessage 0x127, 0x10001, 0, g
         try DllCall("dwmapi\DwmSetWindowAttribute", "ptr", g.Hwnd, "uint", 33, "int*", 2, "uint", 4)
@@ -158,20 +170,27 @@ class SettingsDialog {
         p.Push(this.Text(220, 316, 610, 25, "保存后对新启动的浮窗生效，已有浮窗保留。", 9, "696974"))
     }
 
+    SetPageVisible(idx, visible) {
+        for c in this.pages[idx]
+            c.Visible := visible
+    }
+
     SelectPage(idx, *) {
-        if !IsObject(this.gui)
+        if !IsObject(this.gui) || idx = this.page || !this.pages.Has(idx)
             return
-        this.page := idx
-        titles := ["终端命令", "快捷键", "Dock 运行方式", "设置"]
-        subtitles := ["追加启动参数，留空使用默认命令。", "支持 Ctrl / Alt / Shift / Win 组合；滚轮写「滚轮」，方向键写「方向键」。", "设置终端与总控台在 Windows 虚拟桌面中的运行方式。", "设置默认终端的启动方式。"]
-        files := ["commands", "hotkeys", "dock", "settings"]
-        this.background.Value := this.assets "\" files[idx] ".png"
-        this.title.Value := titles[idx], this.subtitle.Value := subtitles[idx]
-        for i, page in this.pages
-            for c in page
-                c.Visible := (i = idx)
-        for btn in this.navButtons
-            btn.Redraw()
+        prev := this.page
+        SendMessage 0xB, 0, 0, this.gui ; WM_SETREDRAW
+        try {
+            this.SetPageVisible(prev, false)
+            this.SetPageVisible(idx, true)
+            this.page := idx
+        } finally SendMessage 0xB, 1, 0, this.gui
+        ; 四张背景共用侧栏与页脚，只刷新内容区和选中状态变化的菜单项。
+        rect := Buffer(16), scale := A_ScreenDPI / 96
+        NumPut("int", Round(191 * scale), "int", 0, "int", Round(860 * scale), "int", Round(547 * scale), rect)
+        DllCall("RedrawWindow", "ptr", this.gui.Hwnd, "ptr", rect, "ptr", 0, "uint", 0x81) ; RDW_INVALIDATE | RDW_ALLCHILDREN
+        this.navButtons[prev].Redraw()
+        this.navButtons[idx].Redraw()
     }
 
     SelectMode(mode, *) {
