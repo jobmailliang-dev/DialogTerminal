@@ -4,6 +4,8 @@
 class DialogTerminal {
     static Sending := false
     layoutMode := ""
+    hasDone := false
+    onDoneChange := 0
 
     __New(manager) {
         Win32.EnableDpiAwareness()
@@ -205,11 +207,8 @@ class DialogTerminal {
     CheckViewed(item) {
         if this.tabQuery || this.floatersHidden || Win32.Fg() != item.hwnd || (item.HasOwnProp("switching") && item.switching)
             return
-        if Win32.ClassName(item.hwnd) != "CASCADIA_HOSTING_WINDOW_CLASS" {
-            if item.tabs.Length = 1
-                ToolState.ClearDone(item.tabs[1])
-            return
-        }
+        if Win32.ClassName(item.hwnd) != "CASCADIA_HOSTING_WINDOW_CLASS"
+            return item.tabs.Length = 1 && ToolState.ClearDone(item.tabs[1])
         this.tabQuery := {item: item, reader: TabQuery(item.hwnd), stale: false}
         SetTimer this.tabFn, 30
     }
@@ -255,7 +254,14 @@ class DialogTerminal {
         else if !this.tabQuery && !(current.HasOwnProp("switching") && current.switching)
             && (summary.unread != this.checkedTabs || A_TickCount >= this.recheckAt) {
             this.checkedTabs := summary.unread, this.recheckAt := A_TickCount + 3000
-            this.CheckViewed(current)
+            if this.CheckViewed(current)
+                summary := ToolState.Summary(items, current)
+        }
+        hasDone := summary.counts.done > 0
+        if this.hasDone != hasDone {
+            this.hasDone := hasDone
+            if this.onDoneChange
+                this.onDoneChange.Call()
         }
         return summary
     }

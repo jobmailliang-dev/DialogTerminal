@@ -8,6 +8,7 @@ Logo 以错位双浮窗表现「弹出终端」，前景的 `>_` 表现命令行
 |---|---|---|
 | EXE、桌面快捷方式、项目 Logo | [dialog-terminal.svg](dialog-terminal.svg) | [dialog-terminal.ico](dialog-terminal.ico) |
 | 彩色托盘，适用于深浅任务栏 | [tray.svg](tray.svg) | [tray.ico](tray.ico) |
+| 托盘完成提醒，右上角带红点 | [tray-done.svg](tray-done.svg) | [tray-done.ico](tray-done.ico) |
 | 浅色单色图形，适用于深色任务栏 | [tray-light.svg](tray-light.svg) | [tray-light.ico](tray-light.ico) |
 | 深色单色图形，适用于浅色任务栏 | [tray-dark.svg](tray-dark.svg) | [tray-dark.ico](tray-dark.ico) |
 

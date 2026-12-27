@@ -23,6 +23,7 @@
 - **任务栏总控台**：随浮窗一起显示/隐藏的置顶富文本输入框，位于 Windows 任务栏上方且不被重叠的终端浮窗遮挡；输入 `@` 弹出全部浮窗列表，方向键选择后回车在输入框中保留高亮的 `@名称`，再次回车聚焦该浮窗，`@名称 命令`（如 `@1 ls`）回车把命令发送到该浮窗执行；支持多行输入（`Shift+Enter` 换行）与逐行自适应的动态高度，`Ctrl+Q` 回到输入框。命令通过 `CommandBar.Register(pattern, handler)` 注册，便于后续扩展互动命令。
 - **任务状态**：用 `Ctrl+P` 启动 Claude Code、Codex、OpenCode 或 Pi 后，可在工具面板和总控台查看状态。同一浮窗的各个工具独立显示，首次使用 Codex 需在 `/hooks` 中审阅状态钩子。
 - **环境隔离**：启动时清理从宿主进程继承的 `NO_COLOR`、`CLAUDE*`、`ANTHROPIC_*`、`TERM` 等环境变量，避免 TUI 工具失去配色或带上嵌套会话标记。
+- **托盘提醒**：任一桌面有已完成但未查看的任务时，托盘图标右上角的红点会闪烁，浮窗隐藏时也会提醒。查看或关闭最后一个未读任务所在的标签页后，图标恢复原样。
 - **托盘菜单**：显示/隐藏、设置、开机启动、使用说明、重启、退出。
 
 ## 环境要求
@@ -260,7 +261,7 @@ DialogTerminal/
 & 'D:\Program Files\AutoHotkey\Compiler\Ahk2Exe.exe' /in '.\DialogTerminal.ahk' /out '.\dist\DialogTerminal.exe' /base 'D:\Program Files\AutoHotkey\v2\AutoHotkey64.exe' /compress 0 /silent verbose
 ```
 
-脚本顶部的 `;@Ahk2Exe-SetMainIcon` 会使用 `assets\icons\dialog-terminal.ico` 作为 EXE 图标；托盘图标 `assets\icons\tray.ico` 会自动打包并在运行时释放到 `%APPDATA%\DialogTerminal\tray.ico`。
+脚本顶部的 `;@Ahk2Exe-SetMainIcon` 会使用 `assets\icons\dialog-terminal.ico` 作为 EXE 图标。托盘图标 `tray.ico` 和 `tray-done.ico` 会自动打包并在运行时释放到 `%APPDATA%\DialogTerminal\`。
 
 请在项目根目录用上述 64 位 EXE 作为编译基底。编译器会将 Claude Code 和 Codex 共用的 `TOOLHOOK` 脚本资源及 Pi 和 OpenCode 共用的 `ToolEvents.mjs` 一起打包。更新源码后需要重新编译再分发。
 

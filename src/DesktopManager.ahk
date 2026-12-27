@@ -24,6 +24,7 @@ class DesktopManager {
         this.ReloadHotkeys()
         this.exitFn := ObjBindMethod(this, "Shutdown")
         OnExit this.exitFn
+        this.tray.InitIcons()
         this.tray.Build()
     }
 
@@ -80,6 +81,7 @@ class DesktopManager {
             }
             if !group {
                 group := DialogTerminal(this)
+                group.onDoneChange := ObjBindMethod(this.tray, "RefreshBadge")
                 group.Start()
                 this.groups.Push(group)
             }
@@ -205,6 +207,7 @@ class DesktopManager {
 
     Shutdown(*) {
         SetTimer this.desktopFn, 0
+        this.tray.StopBlink()
         for group in this.groups
             group.Shutdown()
     }

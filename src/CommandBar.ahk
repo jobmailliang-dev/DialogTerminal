@@ -466,7 +466,7 @@ class CommandBar {
             }
             return
         }
-        if !CommandBar.AnimationsEnabled() {
+        if !Win32.IsVisible(this.hwnd) || !CommandBar.AnimationsEnabled() {
             SetTimer this.statusAnimFn, 0
             this.statusAnimating := false, this.statusColor := to
             this.InvalidateStatusArea()
@@ -591,8 +591,8 @@ class CommandBar {
     }
 
     RefreshSuggestStatus() {
-        if this.statusSummaryFn && this.hwnd && Win32.IsWindow(this.hwnd) && Win32.IsVisible(this.hwnd)
-            this.ApplySummary(this.statusSummaryFn.Call())
+        ; The tray also needs the summary while the bar is hidden.
+        this.RefreshStatusLight()
         if !this.suggestOpen || this.suggestKind != "floater" || !this.suggestStatusFn
             return
         for idx, label in this.suggestLabels {

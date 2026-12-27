@@ -2,6 +2,8 @@
 #Requires AutoHotkey v2.0
 
 class Tray {
+    blinkFn := 0
+
     __New(app) {
         this.app := app
         this.settings := SettingsDialog(ObjBindMethod(this, "OnSettingsSaved"))
@@ -21,7 +23,6 @@ class Tray {
         A_TrayMenu.Add "重启", (*) => Reload()
         A_TrayMenu.Add "退出", (*) => ExitApp()
         A_TrayMenu.Default := label
-        Tray.ApplyIcon()
         A_IconTip := Config.TrayTip
     }
 
@@ -30,19 +31,42 @@ class Tray {
         this.Build()
     }
 
-    static ApplyIcon() {
-        icon := A_ScriptDir "\assets\icons\tray.ico"
+    InitIcons(root := A_ScriptDir) {
+        dir := A_IsCompiled ? A_AppData "\" Config.Name : root "\assets\icons"
+        this.icon := dir "\tray.ico", this.badgeIcon := dir "\tray-done.ico"
         if A_IsCompiled {
-            dir := A_AppData "\" Config.Name
             DirCreate dir
-            icon := dir "\tray.ico"
-            if FileExist(icon)
-                FileDelete icon
-            FileInstall "assets\icons\tray.ico", icon, 1
-            if !FileExist(icon) || FileGetSize(icon) = 0
-                return TraySetIcon(A_ScriptFullPath, 1, true)
+            FileInstall "assets\icons\tray.ico", this.icon, true
+            FileInstall "assets\icons\tray-done.ico", this.badgeIcon, true
+            if !FileExist(this.icon) || !FileGetSize(this.icon)
+                this.icon := A_ScriptFullPath
         }
-        TraySetIcon icon, 1, true
+        TraySetIcon this.icon, 1, true
+    }
+
+    RefreshBadge() {
+        for group in this.app.groups {
+            if !group.hasDone
+                continue
+            if !this.blinkFn {
+                this.blinkFn := ObjBindMethod(this, "Blink")
+                SetTimer this.blinkFn, 600
+            }
+            return
+        }
+        this.StopBlink()
+    }
+
+    StopBlink() {
+        if !this.blinkFn
+            return
+        SetTimer this.blinkFn, 0
+        this.blinkFn := 0
+        TraySetIcon this.icon, 1, true
+    }
+
+    Blink() {
+        TraySetIcon A_IconFile = this.badgeIcon ? this.icon : this.badgeIcon, 1, true
     }
 
     IsStartup() {
