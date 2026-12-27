@@ -239,7 +239,7 @@ DialogTerminal/
 ### 语法检查
 
 ```powershell
-& 'C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe' /Validate '.\DialogTerminal.ahk'
+& 'D:\Program Files\AutoHotkey\v2\AutoHotkey64.exe' /Validate '.\DialogTerminal.ahk'
 ```
 
 ### 运行时验证
@@ -255,7 +255,7 @@ DialogTerminal/
 ### 编译 EXE
 
 ```powershell
-& 'C:\Program Files\AutoHotkey\Compiler\Ahk2Exe.exe' /in '.\DialogTerminal.ahk' /out '.\dist\DialogTerminal.exe' /base 'C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe' /compress 0 /silent verbose
+& 'D:\Program Files\AutoHotkey\Compiler\Ahk2Exe.exe' /in '.\DialogTerminal.ahk' /out '.\dist\DialogTerminal.exe' /base 'D:\Program Files\AutoHotkey\v2\AutoHotkey64.exe' /compress 0 /silent verbose
 ```
 
 脚本顶部的 `;@Ahk2Exe-SetMainIcon` 会使用 `assets\icons\dialog-terminal.ico` 作为 EXE 图标；托盘图标 `assets\icons\tray.ico` 会自动打包并在运行时释放到 `%APPDATA%\DialogTerminal\tray.ico`。
