@@ -20,7 +20,7 @@
 
 `CloseFloaters.test.ahk` 使用替身窗口验证取消关闭、确认关闭、批量部分关闭、隐藏时关闭及退出清理；不执行终端命令，结果写入 `CloseFloaters.test.log`，控制台可用时同步输出。
 
-`ResetLayout.test.ahk` 使用替身窗口验证单按 `Ctrl+Alt+M` 与取消/确认恢复默认尺寸提示都不会清空总控台输入框的草稿，取消后焦点回到输入框，并确认恢复默认尺寸时浮窗尺寸被重置；不执行终端命令，结果写入 `ResetLayout.test.log`。
+`ResetLayout.test.ahk` 使用替身窗口和实际弹框，验证单按及双按 `Ctrl+Alt+M` 后的草稿保留、尺寸和位置。五窗口场景检查整组居中、激活终端可见及滚动条靠右。测试不执行终端命令，结果写入 `ResetLayout.test.log`。
 
 `ScrollPanel.test.ahk` 使用隐藏的原生滚动条验证箭头、翻页、顶部与底部定位、位置边界及无关通知过滤；结果写入 `ScrollPanel.test.log`，控制台可用时同步输出。不显示窗口、不切换桌面，执行完自动退出。
 

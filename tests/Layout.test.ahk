@@ -310,5 +310,41 @@ TestBesideBar() {
 }
 TestBesideBar()
 
+TestCompact() {
+    work := {left: -1200, top: -800, right: -8, bottom: -8}
+    bar := {x: -900, y: 0, w: 600}
+    items := [{x: -1200, y: -800, w: 592, h: 392}, {x: -600, y: -400, w: 592, h: 192}
+        , {x: -600, y: -800, w: 592, h: 192}]
+    nearby := Layout.Pack(items, 8, work, bar, 1, 0)
+    Check(!Layout.MoveCost(items, nearby.positions).moved, "Single press leaves scattered windows in place")
+    result := Layout.Compact(items, 8, work, bar, 1, 0)
+    CheckVisible(items, result, work, 8)
+    Check(result.contentH = 392 && result.y0 = -400, "Use the full width and stack both short windows beside the tall one")
+    for item in items
+        item.x := item.y := 0
+    again := Layout.Compact(items, 8, work, bar, 1, 0)
+    for i, p in result.positions
+        Check(p.x = again.positions[i].x && p.y = again.positions[i].y, "Compact ignores previous coordinates")
+
+    bar.y := -100
+    items := [{w: 270, h: 780}, {w: 860, h: 670}]
+    result := Layout.Compact(items, 8, work, bar, 1, 0)
+    CheckVisible(items, result, work, 8)
+    Check(result.x0 > work.left && result.x0 + result.contentW < work.right, "Move the group inward when using the sides of the bar")
+    items := [{w: 280, h: 780}, {w: 700, h: 670}]
+    result := Layout.Compact(items, 8, work, bar, 1, 0)
+    CheckVisible(items, result, work, 8)
+    p := result.positions[1]
+    Check(p.x + 280 + 8 <= bar.x || p.x >= bar.x + bar.w + 8, "Use the space beside the bar without covering it")
+
+    items := [{w: 592, h: 492}, {w: 592, h: 492}, {w: 562, h: 492}, {w: 562, h: 492}]
+    result := Layout.Compact(items, 8, work, bar, 1, 9999)
+    Check(result.scrollMax = 300 && result.scroll = 300 && result.y0 = -1100, "Use two rows and clamp the scroll offset")
+    Check(result.x0 + result.contentW <= work.right - Layout.Margin(1), "Center only within the scrollbar clearance")
+    for p in result.positions
+        Check(p.y + 492 <= bar.y - 8, "Scrolled compact layout clears the bar")
+}
+TestCompact()
+
 FileAppend("Layout tests passed", "*")
 ExitApp 0

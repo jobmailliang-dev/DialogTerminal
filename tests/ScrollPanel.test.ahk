@@ -8,12 +8,13 @@ OnError((err, *) => (TestLog(err.Message), ExitApp(1)))
 owner := Gui("+ToolWindow")
 initial := ScrollPanel((*) => 0)
 try {
-    for expectedX in [310, 340] {
-        initial.Show(expectedX, 600, 20, 360, 1.25, 180, 0, 80, owner.Hwnd)
-        initial.gui.GetPos(&actualX, &actualY, &width, &height)
-        if actualX != expectedX || actualY != 20 || width != Round(Config.ScrollbarWidth * 1.25) || height != 360
+    for right in [600, 900, 600] {
+        initial.Show(right, 20, 360, 1.25, 180, 0, 80, owner.Hwnd)
+        initial.gui.GetPos(&actualX, &actualY, &actualW, &actualH)
+        if actualX + actualW != right || actualY != 20 || actualW != Round(Config.ScrollbarWidth * 1.25) || actualH != 360
             throw Error("Shown scrollbar does not occupy its requested screen rectangle")
-        initial.Hide()
+        if right = 900
+            initial.Hide()
     }
 } finally {
     initial.Destroy()

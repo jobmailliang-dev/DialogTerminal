@@ -3,6 +3,7 @@
 
 class DialogTerminal {
     static Sending := false
+    layoutMode := ""
 
     __New(manager) {
         Win32.EnableDpiAwareness()
@@ -14,7 +15,7 @@ class DialogTerminal {
         this.watchFn := ObjBindMethod(this, "WatchFloaters")
         this.pruneFn := ObjBindMethod(this, "CheckFloaters")
         this.animFn := ObjBindMethod(this, "StepMotions")
-        this.scroll := ScrollPanel(ObjBindMethod(this, "LayoutFloaters"))
+        this.scroll := ScrollPanel(ObjBindMethod(this, "ApplyScroll"))
         this.menu := ToolMenu(ObjBindMethod(this, "OnMenuPick"), ObjBindMethod(this, "OnMenuChecked"), ObjBindMethod(this, "RestoreMenuFocus"), ObjBindMethod(this, "OnMenuStatus"), ObjBindMethod(this, "OnMenuRename"))
         this.menuFromBar := false
         this.lastStatusSync := 0
@@ -928,6 +929,8 @@ class DialogTerminal {
             this.HideFloaters(false, true)
             return
         }
+        if this.scroll.visible
+            this.scroll.Dock(this.ScrollRight())
         this.SyncPositions()
         fg := Win32.Fg()
         if this.menu.open {
@@ -991,13 +994,20 @@ class DialogTerminal {
         }
     }
 
-    ApplyPack(items, gap, work, bar, s, scrollBottom := false, anchor := 0) {
-        res := Layout.Pack(items, gap, work, bar, s, this.scroll.pos, this.scroll.displayedPos, anchor)
-        if scrollBottom && res.scrollMax > this.scroll.max
-            res := Layout.Pack(items, gap, work, bar, s, res.scrollMax, this.scroll.displayedPos, anchor)
+    ApplyPack(items, gap, work, bar, s, scrollBottom := false, anchor := 0, mode := "") {
+        if mode = "compact"
+            res := Layout.Compact(items, gap, work, bar, s, this.scroll.pos)
+        else {
+            res := Layout.Pack(items, gap, work, bar, s, this.scroll.pos, this.scroll.displayedPos, anchor)
+            if scrollBottom && res.scrollMax > this.scroll.max
+                res := Layout.Pack(items, gap, work, bar, s, res.scrollMax, this.scroll.displayedPos, anchor)
+            if mode = "restore"
+                Layout.CenterGroup(items, res, gap, work, bar, s)
+        }
+        this.layoutMode := mode = "nearby" ? "" : mode
         if res.scrollMax > 0 {
-            this.scroll.Show(res.x0 + res.contentW + Round(Config.ScrollbarGap * s), work.right, work.top
-                , work.bottom - work.top, s, res.scrollMax, res.scroll, res.scrollStep, this.bar.hwnd)
+            this.scroll.Show(work.right, work.top, res.contentH - res.scrollMax, s
+                , res.scrollMax, res.scroll, res.scrollStep, this.bar.hwnd)
         } else {
             this.scroll.Reset()
             this.scroll.Hide()
@@ -1010,7 +1020,7 @@ class DialogTerminal {
         }
     }
 
-    LayoutFloaters(forceAll := false, scrollBottom := false, anchor := 0) {
+    LayoutFloaters(forceAll := false, scrollBottom := false, anchor := 0, mode := "") {
         this.PruneFloaters()
         this.SyncPositions()
         if !this.floaters.Length || this.floatersHidden
@@ -1019,7 +1029,7 @@ class DialogTerminal {
         bar := this.bar.Rect()
         work := Win32.MonitorAt(bar.x + bar.w // 2, bar.y + bar.h // 2)
         if forceAll || this.scroll.max > 0 {
-            this.ApplyPack(this.floaters, gap, work, bar, s, scrollBottom, anchor)
+            this.ApplyPack(this.floaters, gap, work, bar, s, scrollBottom, anchor, mode)
             return
         }
         fixed := [], movable := []
@@ -1057,6 +1067,29 @@ class DialogTerminal {
         this.scroll.ScrollBy(step)
     }
 
+    ScrollRight() {
+        bar := this.bar.Rect()
+        return Win32.MonitorAt(bar.x + bar.w // 2, bar.y + bar.h // 2).right
+    }
+
+    ApplyScroll() {
+        if !this.layoutMode
+            return this.LayoutFloaters()
+        ; Scroll the chosen layout without repacking its rows or columns.
+        sc := this.scroll, offset := Max(0, Min(sc.pos, sc.max)), delta := sc.displayedPos - offset
+        sc.Show(this.ScrollRight(), sc.top, sc.bottom - sc.top, this.scale, sc.max, offset, sc.step, this.bar.hwnd)
+        if !delta
+            return
+        for item in this.floaters {
+            if item.preview
+                item.preview.y += delta
+            else {
+                item.y += delta
+                this.PlaceFloater(item, true)
+            }
+        }
+    }
+
     FloaterScrollHover() {
         return this.scroll.Hover()
     }
@@ -1066,7 +1099,7 @@ class DialogTerminal {
     }
 
     RevealFloater(item) {
-        if this.scroll.max <= 0 || !Win32.IsWindow(item.hwnd)
+        if this.scroll.max <= 0 || item.preview || !Win32.IsWindow(item.hwnd)
             return
         if this.IsMoving(item)
             x := item.x, y := item.y, h := item.h
@@ -1075,13 +1108,13 @@ class DialogTerminal {
             if !h
                 return
         }
-        if y < this.scroll.top
-            this.scroll.pos := this.scroll.pos + (y - this.scroll.top)
-        else if y + h > this.scroll.bottom
-            this.scroll.pos := this.scroll.pos + (y + h - this.scroll.bottom)
-        else
+        ; A tall window is already fully exposed when it spans the viewport.
+        top := this.scroll.top, bottomAligned := this.scroll.bottom - h
+        target := Max(Min(top, bottomAligned), Min(y, Max(top, bottomAligned)))
+        if target = y
             return
-        this.LayoutFloaters()
+        this.scroll.pos += y - target
+        this.ApplyScroll()
     }
 
     CheckFloaters(*) {
@@ -1322,33 +1355,38 @@ class DialogTerminal {
         now := A_TickCount
         if this.layoutArm && now <= this.layoutArm {
             this.layoutArm := 0
-            this.RestoreDefaultLayout()
+            this.ChooseLayout()
             return
         }
         this.layoutArm := now + Config.LayoutConfirmMs
         this.SmartLayout()
     }
 
-    SmartLayout(restoreSize := false) {
+    SmartLayout(mode := "nearby") {
+        target := 0, fg := mode = "nearby" ? 0 : Win32.Fg()
         this.CancelMotions()
         this.EndPreview()
         size := Round(Config.DefaultSize * this.scale)
         for item in this.floaters {
             item.preview := 0, item.moved := false
-            if restoreSize
+            if item.hwnd = fg
+                target := item
+            if mode = "restore"
                 item.w := size, item.h := size, item.x := "", item.y := ""
         }
         this.previewId := 0
-        this.LayoutFloaters(true)
+        this.LayoutFloaters(true, , , mode)
+        if target
+            this.RevealFloater(target)
     }
 
-    RestoreDefaultLayout() {
-        prev := Win32.Fg(), res := "No"
+    ChooseLayout() {
+        prev := Win32.Fg()
         SetTimer this.watchFn, 0
         for item in this.floaters
             try WinSetAlwaysOnTop false, "ahk_id " item.hwnd
         try
-            res := this.ConfirmRestoreLayout()
+            mode := this.LayoutDialog()
         finally {
             for item in this.floaters
                 try WinSetAlwaysOnTop true, "ahk_id " item.hwnd
@@ -1359,12 +1397,32 @@ class DialogTerminal {
             try WinActivate "ahk_id " prev
         if this.IsBar(prev)
             this.bar.Focus()
-        if res = "Yes"
-            this.SmartLayout(true)
+        if mode
+            this.SmartLayout(mode)
     }
 
-    ConfirmRestoreLayout() {
-        return MsgBox("是否恢复所有浮窗默认大小并重新排布？", Config.Name, "YesNo Icon?")
+    LayoutDialog() {
+        choice := ""
+        g := Gui("+AlwaysOnTop -MinimizeBox -MaximizeBox", Config.Name " 智能排布")
+        g.SetFont("s10", "Microsoft YaHei UI")
+        g.MarginX := 20, g.MarginY := 16
+        g.AddButton("w146 h36", "恢复大小和位置").OnEvent("Click", Finish.Bind("restore"))
+        compact := g.AddButton("x+16 yp w146 h36 Default", "调整布局")
+        compact.OnEvent("Click", Finish.Bind("compact"))
+        g.AddText("xm y+6 w146 Center c60606A", "恢复默认大小并重排")
+        g.AddText("x+16 yp w146 Center c60606A", "保持大小，紧凑排布")
+        g.OnEvent("Escape", Finish.Bind(""))
+        g.OnEvent("Close", Finish.Bind(""))
+        hwnd := g.Hwnd
+        g.Show()
+        compact.Focus()
+        WinWaitClose "ahk_id " hwnd
+        return choice
+
+        Finish(mode, *) {
+            choice := mode
+            g.Destroy()
+        }
     }
 
     MoveFloater(dir, *) {

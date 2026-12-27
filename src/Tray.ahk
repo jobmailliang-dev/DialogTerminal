@@ -67,7 +67,7 @@ class Tray {
     ShowHelp(*) {
         MsgBox this.H("Toggle") "：显示/隐藏测试浮窗（不存在时默认创建一个；失去焦点自动隐藏）`n"
             . this.H("AddFloater") "：新增测试浮窗；" this.H("CloseFloater") "：关闭当前测试浮窗`n"
-            . this.H("ResetLayout") "：按当前尺寸智能排布浮窗（不改变大小）；连续按两次可确认恢复默认大小并重新排布`n"
+            . this.H("ResetLayout") "：单按保留尺寸并尽量减少移动，连按两次可选「恢复大小和位置」（恢复默认大小并重排）或「调整布局」（保留大小并紧凑排布）`n"
             . this.H("Pin") "：固定浮窗/恢复自动隐藏；固定时点击外部不会隐藏浮窗`n"
             . this.H("MoveUp") " / " this.H("MoveDown") " / " this.H("MoveLeft") " / " this.H("MoveRight") "：按位置切换到相邻测试浮窗`n"
             . this.H("ZoomIn") " / " this.H("ZoomOut") "：缩放全部测试浮窗；" this.H("ResizeUp") " / " this.H("ResizeDown") "：缩放当前选中的浮窗，其余浮窗自动避让排布；" this.H("MoveEdge") "：移动当前浮窗对应边缘调整长宽；" this.H("ExpandEdge") "：向对应方向外扩当前浮窗（对边不动）`n"

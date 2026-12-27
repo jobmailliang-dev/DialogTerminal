@@ -26,6 +26,10 @@ class Layout {
         return res
     }
 
+    static ViewHeight(work, bar, gap) {
+        return Max(1, Min(work.bottom, bar.y - gap) - work.top)
+    }
+
     ; PackFree includes the trailing gap in every rectangle, even at the screen edge.
     static Area(work, bar, gap, contentH := 0) {
         return {left: work.left, top: work.top, right: work.right + gap
@@ -75,6 +79,86 @@ class Layout {
         if n > 1 && !res.scrollMax && !this.HasPosition(items[n])
             this.ChooseInsertion(items, gap, res, work, bar, anchor)
         return res
+    }
+
+    ; Center the occupied span, excluding any empty space in the packing canvas.
+    static CenterGroup(items, res, gap, work, bar, s) {
+        left := right := res.positions[1].x
+        low := work.left - left, high := work.right - right
+        for i, p in res.positions {
+            edge := p.x + items[i].w
+            left := Min(left, p.x), right := Max(right, edge)
+            if !res.scrollMax && p.y + items[i].h + gap > bar.y {
+                if p.x < bar.x
+                    high := Min(high, bar.x - gap - edge)
+                else
+                    low := Max(low, bar.x + bar.w + gap - p.x)
+            }
+        }
+        low := Max(low, work.left - left)
+        high := Min(high, work.right - right - (res.scrollMax ? this.Margin(s) : 0))
+        dx := Max(low, Min(high, (work.left + work.right - left - right) // 2))
+        for p in res.positions
+            p.x += dx
+        res.x0 := left + dx, res.contentW := right - left
+        return res
+    }
+
+    static Compact(items, gap, work, bar, s, scroll) {
+        ; Plan from dimensions alone. Keep the real coordinates for move-only placement.
+        sizes := [], minH := 0, occupied := 0
+        for item in items {
+            sizes.Push({w: item.w, h: item.h})
+            minH := Max(minH, item.h)
+            occupied += (item.w + gap) * (item.h + gap)
+        }
+        res := this.Pack(sizes, gap, work, bar, s, 0)
+        if !sizes.Length
+            return res
+        area := this.Area(work, bar, gap)
+        viewH := this.ViewHeight(work, bar, gap)
+        if res.contentH > viewH {
+            ; Tall windows can sometimes fit on either side of the command bar.
+            area.bottom := work.bottom + gap
+            dock := {x: bar.x - gap, y: bar.y, w: bar.w + gap, h: work.bottom - bar.y}
+            pos := this.PackFree(sizes, area, [dock], gap, false)
+            ; A valid arrangement already on screen beats introducing a scrollbar.
+            if !pos
+                pos := this.PackFree(items, area, [dock], gap)
+            if pos {
+                this.UseVisible(sizes, pos, res)
+                return this.CenterGroup(sizes, res, gap, work, bar, s)
+            }
+            area.right -= this.Margin(s)
+            this.UseVisible(sizes, res.positions, res)
+        }
+
+        ; Search for a shorter packing, reserving the scrollbar only on overflow.
+        minH := Max(minH, Ceil(occupied / (area.right - area.left)) - gap)
+        maxH := res.contentH - 1
+        while minH <= maxH {
+            h := (minH + maxH) // 2
+            area.bottom := area.top + h + gap
+            pos := this.PackFree(sizes, area, [], gap, false)
+            if !pos
+                pos := this.ImprovePacking(sizes, area, gap, pos)
+            if pos {
+                this.UseVisible(sizes, pos, res)
+                maxH := res.contentH - 1
+            } else
+                minH := h + 1
+        }
+        if res.contentH > viewH {
+            res.scrollMax := res.contentH - viewH
+            res.scroll := Max(0, Min(scroll, res.scrollMax))
+            res.scrollStep := Max(60, Round(120 * s))
+            y := work.top - res.scroll
+        } else
+            y := work.top + viewH - res.contentH
+        for p in res.positions
+            p.y += y - res.y0
+        res.y0 := y
+        return this.CenterGroup(sizes, res, gap, work, bar, s)
     }
 
     static HasPosition(item) {
