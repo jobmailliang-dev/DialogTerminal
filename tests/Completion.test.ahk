@@ -279,6 +279,15 @@ RunChecks() {
         Assert(bar.GetText() = "@1 echo ", "other targeted commands retain spaces without Clink")
         host.BarEnter()
         Assert(host.sent = "echo" && bar.GetText() = "@1 ", "submission trims command whitespace and keeps its target")
+        Assert(CommandBar.SM(bar.editHwnd, 0x00D5) = 1048576, "RichEdit input limit matches Codex")
+        script := ""
+        Loop 700
+            script .= "中文" Format("{:0100}", A_Index) "`r`n"
+        bar.ReplaceSelection(script)
+        CommandBar.SM(bar.editHwnd, 0x0102, Ord("尾")) ; WM_CHAR enforces the input limit
+        Assert(bar.GetText() == "@1 " script "尾", "typing after 64K of multiline input retains the last line")
+        host.BarEnter()
+        Assert(host.sent == script "尾", "the full multiline input reaches the selected terminal")
         bar.Destroy(), bar := 0
         HostEnv.DefineProp("HasClink", {Call: (*) => true})
         bar := CommandBar(1)

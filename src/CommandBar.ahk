@@ -118,7 +118,7 @@ class CommandBar {
         CommandBar.SM(hwnd, 0x0459, 2, 0)
         CommandBar.SM(hwnd, 0x0445, 0, 0x80001) ; ENM_CHANGE | ENM_SELCHANGE
         CommandBar.SM(hwnd, 0x0443, 0, CommandBar.Ref(Config.BarInputColor))
-        CommandBar.SM(hwnd, 0x00C5, 2000, 0)
+        CommandBar.SM(hwnd, 0x0435, 0, 1 << 20) ; EM_EXLIMITTEXT, Codex MAX_USER_INPUT_TEXT_CHARS
         CommandBar.SM(hwnd, 0x00D3, 3, 0)
         return hwnd
     }
