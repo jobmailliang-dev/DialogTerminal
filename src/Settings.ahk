@@ -7,6 +7,8 @@ class Settings {
     static barAcrossDesktops := false
     static windowsCmd := false
     static wtExe := ""
+    static DefaultEnterDelayMs := 200
+    static enterDelayMs := this.DefaultEnterDelayMs
     static KeyMap := Map(
         "up", "Up", "down", "Down", "left", "Left", "right", "Right",
         "enter", "Enter", "return", "Enter", "esc", "Esc", "escape", "Esc",
@@ -51,6 +53,8 @@ class Settings {
         this.barAcrossDesktops := IniRead(path, "Window", "BarAllDesktops", 0) = "1"
         this.windowsCmd := IniRead(path, "Window", "UseWindowsCmd", 0) = "1"
         this.wtExe := Trim(IniRead(path, "Window", "WtPath", ""))
+        delay := IniRead(path, "Window", "EnterDelayMs", "")
+        this.enterDelayMs := this.ValidEnterDelay(delay) ? Integer(delay) : this.DefaultEnterDelayMs
         this.vals := vals, this.keys := keys
         return vals
     }
@@ -90,7 +94,9 @@ class Settings {
         return this.wtExe
     }
 
-    static Save(vals, keys := "", barAllDesktops := unset, windowsCmd := unset, wtExe := unset) {
+    static ValidEnterDelay(value) => RegExMatch(value, "^[0-9]{1,5}$") && value <= 10000
+
+    static Save(vals, keys := "", barAllDesktops := unset, windowsCmd := unset, wtExe := unset, delay := unset) {
         if !IsObject(keys)
             keys := this.GetKeys()
         if !IsSet(barAllDesktops)
@@ -99,6 +105,8 @@ class Settings {
             windowsCmd := this.UseWindowsCmd()
         if !IsSet(wtExe)
             wtExe := this.WtPath()
+        if !IsSet(delay)
+            delay := this.enterDelayMs
         path := this.Path()
         for t in Tools.Catalog
             IniWrite(vals.Has(t[2]) ? vals[t[2]] : "", path, "Append", t[2])
@@ -107,6 +115,8 @@ class Settings {
         IniWrite(barAllDesktops ? 1 : 0, path, "Window", "BarAllDesktops")
         IniWrite(windowsCmd ? 1 : 0, path, "Window", "UseWindowsCmd")
         IniWrite(Trim(wtExe), path, "Window", "WtPath")
+        IniWrite(delay, path, "Window", "EnterDelayMs")
+        this.enterDelayMs := delay
         this.barAcrossDesktops := !!barAllDesktops, this.windowsCmd := !!windowsCmd, this.wtExe := Trim(wtExe)
         this.vals := vals, this.keys := keys
     }

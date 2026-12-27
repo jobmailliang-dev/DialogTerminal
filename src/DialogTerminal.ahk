@@ -508,7 +508,7 @@ class DialogTerminal {
                 if Win32.Fg() != item.hwnd
                     return false
                 SendInput cls = "CASCADIA_HOSTING_WINDOW_CLASS" ? "^+v" : "^v"
-                Sleep 120
+                Sleep Settings.enterDelayMs
                 if Win32.Fg() != item.hwnd
                     return false
                 SendInput "{Enter}"

@@ -71,7 +71,7 @@ class SettingsDialog {
             {file: "commands", name: "终端命令", hint: "追加启动参数，留空使用默认命令。"},
             {file: "hotkeys", name: "快捷键", hint: "支持 Ctrl / Alt / Shift / Win 组合；滚轮写「滚轮」，方向键写「方向键」。"},
             {file: "dock", name: "Dock 运行方式", hint: "设置终端与总控台在 Windows 虚拟桌面中的运行方式。"},
-            {file: "settings", name: "设置", hint: "设置默认终端的启动方式。"}
+            {file: "settings", name: "设置", hint: "设置终端启动方式和粘贴后的回车延迟。"}
         ]
         for i, item in items {
             this.navButtons.Push(this.Button(12, 108 + (i - 1) * 46, 166, 38, item.name, "nav", ObjBindMethod(this, "SelectPage", i), i))
@@ -167,7 +167,11 @@ class SettingsDialog {
         p.Push(this.Text(242, 243, 190, 21, "留空自动检测", 9, "777780"))
         this.wtEdit := this.Edit(454, 211, 354, 23, this.originalWt, "目录或 wt.exe 路径")
         p.Push(this.wtEdit)
-        p.Push(this.Text(220, 316, 610, 25, "保存后对新启动的浮窗生效，已有浮窗保留。", 9, "696974"))
+        p.Push(this.Text(242, 292, 190, 24, "终端回车聊天延迟时间", 10, "242429", true))
+        p.Push(this.Text(242, 323, 190, 21, "默认 200 ms", 9, "777780"))
+        this.delayEdit := this.Edit(454, 291, 354, 23, Settings.enterDelayMs)
+        p.Push(this.delayEdit, this.Text(446, 323, 370, 21, "粘贴后等待再发送回车（0–10000 毫秒）", 9, "777780"))
+        p.Push(this.Text(220, 396, 610, 25, "回车延迟保存后立即生效，启动方式和路径仅影响新浮窗。", 9, "696974"))
     }
 
     SetPageVisible(idx, visible) {
@@ -223,6 +227,7 @@ class SettingsDialog {
         this.UpdatePreviews()
         count := this.mode != this.originalMode ? 1 : 0
         count += this.useCmd != this.originalCmd
+        count += Trim(this.delayEdit.Value) != Settings.enterDelayMs
         count += Trim(this.wtEdit.Value, ' "') != this.originalWt
         for cmd, ed in this.toolEdits
             count += Trim(ed.Value) != this.originalTools[cmd]
@@ -256,7 +261,15 @@ class SettingsDialog {
                 return this.Reject("「" h.name "」与「" used[key] "」快捷键重复", h.id)
             used[key] := h.name, keys[h.id] := key
         }
-        try Settings.Save(vals, keys, this.mode, this.useCmd, Trim(this.wtEdit.Value, ' "'))
+        delay := Trim(this.delayEdit.Value)
+        if !Settings.ValidEnterDelay(delay) {
+            this.SelectPage(4)
+            this.delayEdit.Focus()
+            this.status.SetFont("cB74242")
+            this.status.Value := "请输入 0 到 10000 之间的整数（毫秒）"
+            return
+        }
+        try Settings.Save(vals, keys, this.mode, this.useCmd, Trim(this.wtEdit.Value, ' "'), Integer(delay))
         catch as e {
             this.status.SetFont("cB74242")
             this.status.Value := "保存失败：" e.Message
