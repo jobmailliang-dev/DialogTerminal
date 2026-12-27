@@ -418,7 +418,7 @@ class DialogTerminal {
                 break
             }
         }
-        this.LayoutFloaters()
+        this.LayoutFloaters(, , , "refresh")
         this.bar.RaiseSuggest()
     }
 
@@ -672,6 +672,7 @@ class DialogTerminal {
     }
 
     HandleManualMove(item, ax, ay, aw, ah) {
+        this.layoutMode := ""
         if item.HasOwnProp("preview") && item.preview {
             item.preview := 0
             if this.previewId = item.id
@@ -996,19 +997,29 @@ class DialogTerminal {
             if !w || !h
                 continue
             if x != item.x || y != item.y || w != item.w || h != item.h
-                item.x := x, item.y := y, item.w := w, item.h := h, item.moved := true
+                this.HandleManualMove(item, x, y, w, h)
         }
     }
 
     ApplyPack(items, gap, work, bar, s, scrollBottom := false, anchor := 0, mode := "") {
+        ; Reflow the preview's return slot while the window stays above the bar.
+        slots := items
+        if this.previewId {
+            slots := items.Clone()
+            for i, item in items
+                if item.preview
+                    slots[i] := item.preview
+        }
         if mode = "compact"
-            res := Layout.Compact(items, gap, work, bar, s, this.scroll.pos)
+            res := Layout.Compact(slots, gap, work, bar, s, this.scroll.pos)
         else {
-            res := Layout.Pack(items, gap, work, bar, s, this.scroll.pos, this.scroll.displayedPos, anchor)
+            res := Layout.Pack(slots, gap, work, bar, s, this.scroll.pos, this.scroll.displayedPos, anchor)
             if scrollBottom && res.scrollMax > this.scroll.max
-                res := Layout.Pack(items, gap, work, bar, s, res.scrollMax, this.scroll.displayedPos, anchor)
-            if mode = "restore"
-                Layout.CenterGroup(items, res, gap, work, bar, s)
+                res := Layout.Pack(slots, gap, work, bar, s, res.scrollMax, this.scroll.displayedPos, anchor)
+            if mode = "nearby"
+                Layout.AlignLeft(slots, res.positions, gap, work, bar, res.scrollMax ? Layout.Margin(s) : 0)
+            else if mode = "restore"
+                Layout.CenterGroup(slots, res, gap, work, bar, s)
         }
         this.layoutMode := mode = "nearby" ? "" : mode
         if res.scrollMax > 0 {
@@ -1020,6 +1031,10 @@ class DialogTerminal {
         }
         for i, item in items {
             p := res.positions[i]
+            if slots[i] != item {
+                item.preview.x := p.x, item.preview.y := p.y
+                continue
+            }
             moveOnly := Layout.HasPosition(item)
             if moveOnly && item.x = p.x && item.y = p.y && !this.IsMoving(item)
                 continue
@@ -1036,7 +1051,9 @@ class DialogTerminal {
         s := this.scale, gap := Round(Config.GridGap * s)
         bar := this.bar.Rect()
         work := Win32.MonitorAt(bar.x + bar.w // 2, bar.y + bar.h // 2)
-        if forceAll || this.scroll.max > 0 {
+        if mode = "refresh"
+            mode := this.layoutMode
+        if forceAll || mode || this.scroll.max > 0 || this.previewId {
             this.ApplyPack(this.floaters, gap, work, bar, s, scrollBottom, anchor, mode)
             return
         }
@@ -1230,15 +1247,25 @@ class DialogTerminal {
     ZoomFloaters(step, *) {
         if !this.floaters.Length || this.floatersHidden
             return
+        target := this.ActiveFloater()
+        this.SyncPositions()
         if !this.BarActive()
             this.bar.Clear()
         this.CancelMotions()
         factor := step > 0 ? 1.05 : 1 / 1.05
-        s := this.scale, w := Max(Round(Config.MinWidth * s), Round(this.floaters[1].w * factor)), h := Max(Round(Config.MinHeight * s), Round(this.floaters[1].h * factor))
-        for item in this.floaters
-            item.w := w, item.h := h, item.x := "", item.y := "", item.moved := false, item.preview := 0
+        s := this.scale, bar := this.bar.Rect()
+        work := Win32.MonitorAt(bar.x + bar.w // 2, bar.y + bar.h // 2)
+        limit := Layout.AvailWidth(work, s)
+        for item in this.floaters {
+            cap := Min(work.right - work.left, Max(limit, item.w))
+            item.w := Min(cap, Max(Round(Config.MinWidth * s), Round(item.w * factor)))
+            item.h := Max(Round(Config.MinHeight * s), Round(item.h * factor))
+            item.x := "", item.y := "", item.moved := false, item.preview := 0
+        }
         this.previewId := 0
         this.LayoutFloaters()
+        if target
+            this.RevealFloater(target)
     }
 
     ResizeFloater(step, *) {
@@ -1300,13 +1327,8 @@ class DialogTerminal {
 
     ApplyResize(ctx, x, y, w, h, centered := false) {
         item := ctx.item, area := ctx.area
-        if item.preview {
-            item.preview := 0
-            if this.previewId = item.id
-                this.previewId := 0
-        }
         oldX := item.x, oldY := item.y, oldW := item.w, oldH := item.h
-        item.x := x, item.y := y, item.w := w, item.h := h, item.moved := true
+        this.HandleManualMove(item, x, y, w, h)
         this.PlaceFloater(item)
         if centered {
             x := oldX + (oldW - item.w) // 2
@@ -1331,12 +1353,13 @@ class DialogTerminal {
     }
 
     LayoutAround(anchor, area, work, bar, s, gap) {
-        fixed := [{x: anchor.x, y: anchor.y, w: anchor.w, h: anchor.h}], movable := []
+        fixed := [anchor], movable := []
+        bounds := {x: anchor.x - gap, y: anchor.y - gap, w: anchor.w + 2 * gap, h: anchor.h + 2 * gap}
         for it in this.floaters {
             if it = anchor || !Win32.IsWindow(it.hwnd) || it.x = ""
                 continue
-            if it.moved || it.preview
-                fixed.Push({x: it.x, y: it.y, w: it.w, h: it.h})
+            if (it.moved || it.preview) && !Layout.Overlap(bounds, it)
+                fixed.Push(it)
             else
                 movable.Push(it)
         }
@@ -1588,7 +1611,7 @@ class DialogTerminal {
             if item.HasOwnProp("badge")
                 item.badge.Update()
         }
-        this.LayoutFloaters()
+        this.LayoutFloaters(, , , "refresh")
         okBar := false
         if toBar {
             this.bar.Focus()

@@ -70,7 +70,7 @@ RunChecks() {
         group.Start()
         control := group.NewFloater(), target := group.NewFloater()
         SetTimer group.watchFn, 0
-        group.previewId := target.id, target.preview := 1
+        group.PreviewFloater(target)
         group.CloseFloater(target)
         WaitFor(() => peers[target.hwnd].requests = 1)
         Check(group.floaters.Length = 2 && group.IsFloater(target.hwnd), "cancelled single closure keeps the terminal managed")
@@ -90,7 +90,7 @@ RunChecks() {
         Check(x = target.x && y = target.y && x > -5000, "cancelled terminals still participate in layout")
 
         peers[target.hwnd].accept := true
-        group.previewId := target.id, target.preview := 1
+        group.PreviewFloater(target)
         group.CloseFloater(target)
         WaitFor(() => group.floaters.Length = 1)
         Check(!Win32.IsWindow(target.hwnd) && !group.previewId, "confirmed closure removes the destroyed terminal and clears its state")

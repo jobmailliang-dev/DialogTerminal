@@ -12,7 +12,7 @@ class Layout {
         rows := Ceil(n / cols)
         gridW := cols * w + (cols - 1) * gap
         gridH := rows * h + (rows - 1) * gap
-        scrollMax := Max(0, gridH - (work.bottom - work.top))
+        scrollMax := Max(0, gridH - this.ViewHeight(work, bar, gap))
         res := {cols: cols, gridW: gridW, gridH: gridH, scrollMax: scrollMax, scrollStep: 0, scroll: 0, x0: 0, y0: 0}
         if scrollMax > 0 {
             res.scrollStep := h + gap
@@ -31,9 +31,9 @@ class Layout {
     }
 
     ; PackFree includes the trailing gap in every rectangle, even at the screen edge.
-    static Area(work, bar, gap, contentH := 0) {
+    static Area(work, bar, gap) {
         return {left: work.left, top: work.top, right: work.right + gap
-            , bottom: Min(work.bottom + gap, Max(bar.y, work.top + contentH + gap))}
+            , bottom: work.top + this.ViewHeight(work, bar, gap) + gap}
     }
 
     static Pack(items, gap, work, bar, s, scroll, displayedScroll := 0, anchor := 0) {
@@ -62,7 +62,7 @@ class Layout {
             contentH := Max(contentH, fr.y + item.h)
             free := this.Subtract(free, {x: fr.x, y: fr.y, w: pw, h: ph})
         }
-        viewH := work.bottom - work.top
+        viewH := this.ViewHeight(work, bar, gap)
         scrollMax := Max(0, contentH - viewH)
         sc := Max(0, Min(scroll, scrollMax))
         res := {positions: [], contentW: contentW, contentH: contentH, scrollMax: scrollMax, scroll: sc, scrollStep: 0, x0: 0, y0: 0}
@@ -82,6 +82,51 @@ class Layout {
         if n > 1 && !res.scrollMax && !this.HasPosition(items[n])
             this.ChooseInsertion(items, gap, res, work, bar, anchor)
         return res
+    }
+
+    static PositionOrder(pos, axis) {
+        order := []
+        for i, p in pos {
+            at := order.Length + 1
+            while at > 1 && pos[order[at - 1]].%axis% > p.%axis%
+                at--
+            order.InsertAt(at, i)
+        }
+        return order
+    }
+
+    static AlignLeft(items, pos, gap, work, bar, scrollMargin := 0) {
+        ; Use the corrected edges above each window, regardless of creation order.
+        order := this.PositionOrder(pos, "y")
+        for i in order {
+            p := pos[i], item := items[i], bottom := p.y + item.h + gap
+            low := work.left, high := work.right - scrollMargin - item.w
+            if !scrollMargin && bottom > bar.y {
+                if p.x < bar.x
+                    high := Min(high, bar.x - gap - item.w)
+                else
+                    low := Max(low, bar.x + bar.w + gap)
+            }
+            ; Side neighbors bound the horizontal space available at this height.
+            for j, q in pos {
+                if i = j || bottom <= q.y || q.y + items[j].h + gap <= p.y
+                    continue
+                if q.x < p.x
+                    low := Max(low, q.x + items[j].w + gap)
+                else
+                    high := Min(high, q.x - gap - item.w)
+            }
+            ; Limit the adjustment to a third of the narrower window's width.
+            target := p.x, best := item.w // 3
+            for j in order {
+                if j = i
+                    break
+                q := pos[j], dx := Abs(q.x - p.x)
+                if dx <= best && dx <= items[j].w // 3 && low <= q.x && q.x <= high
+                    target := q.x, best := dx
+            }
+            p.x := target
+        }
     }
 
     ; Center the occupied span, excluding any empty space in the packing canvas.
@@ -238,7 +283,7 @@ class Layout {
         if !best.moved && !res.scrollMax
             return
         ; Preserve existing rectangles and fill holes before considering a full repack.
-        area := this.Area(work, bar, gap, res.contentH)
+        area := this.Area(work, bar, gap)
         ; A console beside the command bar can extend below the bar's top edge.
         ; Preserve that usable space when a full-width bottom margin would displace it.
         beside := 0
@@ -413,13 +458,7 @@ class Layout {
             size := axis = "x" ? "w" : "h"
             low := axis = "x" ? area.left : area.top
             high := axis = "x" ? area.right : area.bottom
-            order := [], successors := after.%axis%
-            for i, p in hints {
-                at := order.Length + 1
-                while at > 1 && hints[order[at - 1]].%axis% > p.%axis%
-                    at--
-                order.InsertAt(at, i)
-            }
+            order := this.PositionOrder(hints, axis), successors := after.%axis%
             limit := Map(), start := Map()
             Loop order.Length {
                 i := order[order.Length + 1 - A_Index]

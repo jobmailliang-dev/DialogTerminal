@@ -41,7 +41,7 @@ TestMovePriority()
 
 TestSplitColumn(viewHeight, offset) {
     work := {left: 0, top: 0, right: 1800, bottom: viewHeight}
-    bar := {x: 600, y: viewHeight, w: 600}
+    bar := {x: 600, y: viewHeight + 8, w: 600}
     big := {x: 701, y: 35, w: 1050, h: 900}
     small := {x: 140, y: 380, w: 465, h: 480}
     added := {x: "", y: "", w: 540, h: 540}
@@ -340,7 +340,7 @@ TestRightOfShrunk(rightX, rightW, lowerX, upperX, expectedX) {
     for i, p in pos
         items[i].x := p.x, items[i].y := p.y
     again := Layout.Pack(items, gap, work, bar, scale, 0)
-    Check(!Layout.MoveCost(items, again.positions).moved, "Single Ctrl+Alt+M preserves the insertion")
+    Check(!Layout.MoveCost(items, again.positions).moved, "Automatic packing preserves the insertion")
 }
 TestRightOfShrunk(1483, 723, 73, 235, 235)
 TestRightOfShrunk(1483, 723, 73, 425, 331)
@@ -363,6 +363,48 @@ TestBesideBar() {
     Check(result.positions[4].x = lower.x + size + gap && result.positions[4].y = work.top, "Insert to the right of both left windows")
 }
 TestBesideBar()
+
+TestScrollAboveBar() {
+    work := {left: 0, top: -800, right: 1000, bottom: 0}
+    bar := {x: 200, y: -80, w: 600}
+    items := [{w: 900, h: 380}, {w: 900, h: 380}]
+    grid := Layout.Compute(2, 900, 380, 8, work, bar, 1, 999)
+    packed := Layout.Pack(items, 8, work, bar, 1, 999)
+    Check(grid.scrollMax = 56 && packed.scrollMax = 56, "Reserve the command bar and gap even for a grid shorter than the screen")
+    Check(Max(packed.positions[1].y, packed.positions[2].y) + 380 = bar.y - 8, "Last window clears the command bar at maximum scroll")
+}
+TestScrollAboveBar()
+
+TestAlignLeft() {
+    work := {left: 0, top: 0, right: 2240, bottom: 1340}
+    bar := {x: 745, y: 1240, w: 750}
+    ; Two staggered columns in creation order, with the lower left beside the bar.
+    items := [{x: 961, y: 280, w: 1200, h: 572}, {x: 855, y: 0, w: 900, h: 263}
+        , {x: 10, y: 0, w: 818, h: 607}, {x: 39, y: 625, w: 677, h: 695}
+        , {x: 778, y: 872, w: 686, h: 346}]
+    res := Layout.Pack(items, 10, work, bar, 1.25, 0)
+    Check(!Layout.MoveCost(items, res.positions).moved, "Automatic packing preserves the staggered layout")
+    Loop 2 {
+        Layout.AlignLeft(items, res.positions, 10, work, bar)
+        CheckVisible(items, res, work, 10)
+        for i, x in [855, 855, 10, 10, 855]
+            Check(res.positions[i].x = x && res.positions[i].y = items[i].y, "Align to each column's top window")
+    }
+
+    ; A shift of 50 pixels would violate the gap to a neighbor, the bar or the work edge.
+    items := [{w: 300, h: 200}, {w: 320, h: 200}, {w: 250, h: 200}]
+    for pos in [[{x: 450, y: 0}, {x: 400, y: 210}, {x: 775, y: 210}]
+        , [{x: 450, y: 0}, {x: 400, y: 1100}, {x: 1200, y: 0}]
+        , [{x: 1940, y: 0}, {x: 1890, y: 210}, {x: 1200, y: 0}]] {
+        original := pos[2].x
+        Layout.AlignLeft(items, pos, 10, work, bar)
+        Check(pos[2].x = original, "Keep a blocked window in place")
+    }
+    pos := [{x: 1910, y: -100}, {x: 1850, y: 110}, {x: 1710, y: 320}]
+    Layout.AlignLeft(items, pos, 10, work, bar, Layout.Margin(1))
+    Check(pos[2].x = 1850 && pos[3].x = 1710, "Avoid the scrollbar and leave distant edges alone")
+}
+TestAlignLeft()
 
 TestCompact() {
     work := {left: -1200, top: -800, right: -8, bottom: -8}

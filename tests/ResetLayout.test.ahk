@@ -132,11 +132,121 @@ RunChecks() {
         Check(item.y = group.DefaultPos(item.w, item.h).y, "restore returns to the default height above the bar")
         CheckCentered(group, work, "restore centers a single window")
         group.bar.Clear()
-        s := group.scale, gap := Round(Config.GridGap * s), full := work.right - work.left
+        work := {left: 0, top: 0, right: 1200, bottom: 800}
+        bar := {x: 150, y: 720, w: 900, h: 80}
+        item.x := item.y := "", item.w := 900, item.h := 832
+        for offset in [124, 62, 0] {
+            group.scroll.pos := offset
+            group.ApplyPack([item], 12, work, bar, 1.5)
+            group.scroll.gui.GetPos(&sx, , &sw)
+            Check(sx + sw = work.right, "narrow layout keeps scrollbar at screen edge")
+            Check(group.scroll.max = 124 && group.scroll.pos = offset, "tall window starts at " offset)
+            Loop 3 {
+                group.RevealFloater(item)
+                Check(group.scroll.pos = offset && item.y = -offset, "repeat reveal preserves " offset)
+            }
+        }
+        group.SmartLayout("restore")
         other := group.NewFloater()
-        group.NewFloater()
+        SetTimer group.watchFn, 0
+        bar := group.bar.Rect(), s := group.scale, gap := Round(Config.GridGap * s)
+        work := Win32.MonitorAt(bar.x + bar.w // 2, bar.y + bar.h // 2)
+        x := work.left + 100, y := work.top + 100
+        WinMove x, y, 300, 240, "ahk_id " item.hwnd
+        WinMove x + 50, y + 240 + gap, 320, 200, "ahk_id " other.hwnd
+        group.ResetLayout()
+        SetTimer AnswerLayout.Bind("Escape"), -100
+        group.ResetLayout()
+        WinGetPos &ex, &ey, &ew, &eh, "ahk_id " other.hwnd
+        Check(ex = x + 50 && ey = y + 240 + gap && ew = 320 && eh = 200, "Escape keeps the original unaligned layout")
+        group.ResetLayout()
+        Sleep Config.LayoutConfirmMs + 100
+        WinGetPos &bx, &by, &bw, &bh, "ahk_id " other.hwnd
+        Check(bx = x && by = y + 240 + gap && bw = 320 && bh = 200, "single press aligns only the lower window's left edge")
+        WinMove x + 300 + gap, y, 300, 240, "ahk_id " other.hwnd
+        group.SyncPositions(), group.FocusFloater(item)
+        group.AdjustEdge("right", true)
+        WinGetPos &ax, , &aw, , "ahk_id " item.hwnd
+        WinGetPos &bx, , , , "ahk_id " other.hwnd
+        Check(aw > 300 && ax + aw + gap <= bx && ax = x, "right growth keeps left edge and clears the moved neighbor")
+        group.AdjustEdge("left", true)
+        WinGetPos &lx, &ly, &lw, &lh, "ahk_id " item.hwnd
+        Check(lx < ax && lx + lw = ax + aw, "left growth keeps right edge")
+        group.AdjustEdge("up", true)
+        WinGetPos , &uy, , &uh, "ahk_id " item.hwnd
+        Check(uy < ly && uy + uh = ly + lh, "upward growth keeps bottom edge")
+        group.AdjustEdge("down", true)
+        WinGetPos , &dy, , &dh, "ahk_id " item.hwnd
+        Check(dy = uy && dh > uh, "downward growth keeps top edge")
+
+        limit := Layout.AvailWidth(work, s)
+        for window in group.floaters
+            WinMove work.left, work.top, limit, (work.bottom - work.top) // 2, "ahk_id " window.hwnd
+        group.SyncPositions()
+        group.ZoomFloaters(1)
+        Check(group.scroll.max && group.scroll.bottom = bar.y - gap, "scrollbar ends above command bar")
+        group.ScrollFloaters(999)
+        group.scroll.gui.GetPos(&sx, , &sw)
+        Check(sx + sw = work.right, "wide layout keeps scrollbar at screen edge")
+        bottom := work.top
+        for window in group.floaters {
+            WinGetPos &wx, &wy, &ww, &wh, "ahk_id " window.hwnd
+            Check(ww = limit && wx >= work.left && wx + ww <= work.right, "global zoom fits the available width")
+            bottom := Max(bottom, wy + wh)
+        }
+        Check(bottom = bar.y - gap, "scrolling reveals the last window above the command bar")
+
+        full := work.right - work.left
+        WinMove work.left, work.top, full, 300, "ahk_id " other.hwnd
+        group.ZoomFloaters(1)
+        WinGetPos &wx, , &ww, &wh, "ahk_id " other.hwnd
+        Check(wx = work.left && ww = full && wh = 315, "global zoom preserves full width and grows height independently")
+
         group.NewFloater()
         SetTimer group.watchFn, 0
+        for window in group.floaters {
+            window.w := limit, window.h := (bar.y - work.top) // (window = item ? 2 : 3)
+            window.x := window.y := ""
+        }
+        group.scroll.Reset()
+        group.LayoutFloaters(true)
+        group.ScrollFloaters(999)
+        original := {x: item.x, y: item.y}, target := group.DefaultPos(item.w, item.h)
+        Check(FocusBar(group) && group.scroll.max, "three windows with a scrolling layout")
+        group.bar.SetText("@1 ")
+        draft := "modules:"
+        for name in StrSplit("agent quartz mdc tpm dnc visual trace tool andon lms energy perf fms cps spc workflow social tdm aps", " ")
+            draft .= Chr(13) Chr(10) "  " name ": true"
+        group.bar.ReplaceSelection(draft)
+        Sleep Config.RecallMs + 100
+        raised := group.DefaultPos(item.w, item.h)
+        WinGetPos &px, &py, , , "ahk_id " item.hwnd
+        Check(raised.y < target.y && px = raised.x && py = raised.y, "multiline draft keeps @1 above the taller command bar")
+        group.bar.SetText("@1")
+        group.BarEnter()
+        group.BarEnter()
+        Sleep Config.RecallMs + 100
+        WinGetPos &px, &py, , , "ahk_id " item.hwnd
+        Check(group.bar.GetText() = "@1 " && group.previewId = item.id && Win32.Fg() = item.hwnd
+            && px = target.x && py = target.y, "two Enters keep @1 above the command bar")
+        group.bar.Clear()
+        Sleep Config.RecallMs + 100
+        Check(item.x = original.x && item.y = original.y, "removing @1 restores the original position")
+        group.NewFloater()
+        SetTimer group.watchFn, 0
+        group.scroll.Reset()
+        for window in group.floaters {
+            window.w := (full - gap) // 2, window.h := (bar.y - gap - work.top) * 47 // 100
+            window.x := window.y := ""
+        }
+        group.LayoutFloaters(true)
+        group.FocusFloater(item)
+        Check(!group.scroll.max && Win32.Fg() = item.hwnd, "four terminals fit before zoom")
+        group.ZoomFloaters(1)
+        WinGetPos , &wy, , &wh, "ahk_id " item.hwnd
+        Check(group.scroll.max && Win32.Fg() = item.hwnd && wy >= work.top && wy + wh <= bar.y - gap
+            , "zoom keeps the active terminal visible after switching to a single column")
+
         half := (full - gap) // 2, height := (bar.y - work.top) * 2 // 3
         for i, window in group.floaters
             WinMove work.left, work.top, i <= 2 ? half : half - Layout.Margin(s), height, "ahk_id " window.hwnd
@@ -153,6 +263,17 @@ RunChecks() {
             Check(ww = (i <= 2 ? half : half - Layout.Margin(s)) && wh = height && wy + wh <= bar.y - gap
                 , "compact preserves window " i " and clears the bar")
         }
+
+        group.HideFloaters(false)
+        Check(WinWaitClose("ahk_id " item.hwnd, , 2), "the compact window is hidden before showing it again")
+        group.ShowFloaters()
+        SetTimer group.watchFn, 0
+        Check(group.scroll.max = expected && group.scroll.pos = expected, "showing the windows preserves compact rows and offset")
+        group.bar.SetText("first`r`nsecond")
+        growth := bar.y - group.bar.Rect().y
+        Check(growth > 0 && group.scroll.max = expected + growth, "only the extra line increases the compact scroll range")
+        group.bar.Clear()
+        Check(group.scroll.max = expected, "clearing the draft restores the compact scroll range")
 
         group.NewFloater()
         SetTimer group.watchFn, 0
