@@ -12,6 +12,16 @@ WaitIcon(name) {
     Assert(InStr(A_IconFile, "\" name), "expected " name ", got " A_IconFile)
 }
 
+ClickTray(group, shown) {
+    ; Send one left click to this test's tray callback.
+    for event in [0x201, 0x202]
+        PostMessage 0x404, 0, event, , A_ScriptHwnd
+    deadline := A_TickCount + 2000
+    while group.FloaterShown() != shown && A_TickCount < deadline
+        Sleep 20
+    Assert(group.FloaterShown() = shown, "single click " (shown ? "shows" : "hides") " the floater")
+}
+
 RunTrayTest() {
     ToolState.Root := A_Temp "\DT-tray-" DllCall("GetCurrentProcessId")
     DirCreate ToolState.StateDir()
@@ -48,6 +58,12 @@ RunTrayTest() {
         peer.Destroy()
         WaitIcon("tray.ico")
         Assert(!manager.tray.blinkFn, "closing the last window stops the timer")
+        group.floaters := [], peer := Gui("+ToolWindow", "Tray click test")
+        Terminals.DefineProp("Spawn", {Call: (*) => {hwnd: peer.Hwnd, pid: 0, title: "Tray click test", id: 3}})
+        ClickTray(group, true)
+        ClickTray(group, false)
+        ClickTray(group, true)
+        Assert(group.floaters.Length = 1 && Win32.IsVisible(peer.Hwnd), "the same window is restored")
     } finally {
         group.floaters := []
         manager.Shutdown()

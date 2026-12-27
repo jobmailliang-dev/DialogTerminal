@@ -23,6 +23,7 @@ class Tray {
         A_TrayMenu.Add "重启", (*) => Reload()
         A_TrayMenu.Add "退出", (*) => ExitApp()
         A_TrayMenu.Default := label
+        A_TrayMenu.ClickCount := 1
         A_IconTip := Config.TrayTip
     }
 
