@@ -46,7 +46,7 @@ WaitFor(condition, message) {
     Check(condition.Call(), message)
 }
 BadgeAtCorner(item, shown := true) {
-    if Win32.IsVisible(item.badge.hwnd) != shown
+    if Win32.IsVisible(item.badge.hwnd) != shown || (shown && Win32.Iconic(item.badge.hwnd))
         return false
     if !shown
         return true
@@ -93,6 +93,15 @@ RunChecks() {
             Check(item.badge.width <= Round(32 * group.scale) && item.badge.height <= Round(24 * group.scale), "short badge text uses compact dimensions")
             Check(WinGetTitle("ahk_id " item.hwnd) = "Terminal(" item.id ")", "default number is appended to the application title")
         }
+        active := Win32.Fg()
+        for item in group.floaters
+            DllCall("ShowWindow", "ptr", item.badge.hwnd, "int", 7) ; SW_SHOWMINNOACTIVE
+        for item in group.floaters
+            CheckBadge(item, String(item.id))
+        Check(Win32.Fg() = active, "minimized badges recover without taking focus")
+        DllCall("ShowWindow", "ptr", item.badge.hwnd, "int", 7)
+        group.PlaceFloater(item)
+        Check(!Win32.Iconic(item.badge.hwnd), "placement restores a minimized badge immediately")
         for item in group.floaters {
             group.FocusFloater(item)
             Sleep 100

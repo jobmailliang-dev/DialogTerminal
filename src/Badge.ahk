@@ -7,7 +7,7 @@ class TerminalBadge {
         this.padX := Max(5, Round(7 * scale)), this.padY := Max(3, Round(3 * scale))
         this.currentW := 0, this.currentH := 0, this.x := "", this.y := ""
         ; GDI measurements and SetWindowPos already use physical pixels.
-        this.gui := Gui("+AlwaysOnTop -Caption +ToolWindow -DPIScale +E0x08080020")
+        this.gui := Gui("+AlwaysOnTop -Caption -SysMenu -MinimizeBox +ToolWindow -DPIScale +E0x08080020")
         this.gui.MarginX := 0, this.gui.MarginY := 0, this.gui.BackColor := "26313A"
         this.control := this.gui.AddText("x0 y0 Center 0x200 0x4000 0x80 cFFFFFF Background26313A", text)
         this.control.SetFont("s9 w600", "Segoe UI")
@@ -15,7 +15,13 @@ class TerminalBadge {
         this.hwnd := this.gui.Hwnd
         ; A cross-process HWND owner would couple our input queue to Terminal's.
         WinSetTransparent(236, "ahk_id " this.hwnd)
+        this.gui.OnEvent("Size", ObjBindMethod(this, "OnSize"))
         this.Update()
+    }
+
+    OnSize(gui, state, *) {
+        if state = -1 && Win32.IsVisible(this.hwnd) && Win32.Iconic(this.hwnd)
+            this.Update()
     }
 
     Measure(text) {
@@ -54,6 +60,11 @@ class TerminalBadge {
         cw := NumGet(client, 8, "int"), ch := NumGet(client, 12, "int")
         if cw <= 0 || ch <= 0
             return this.Hide()
+        ; SetWindowPos alone leaves a minimized badge as an icon title.
+        if Win32.Iconic(this.hwnd) {
+            DllCall("ShowWindow", "ptr", this.hwnd, "int", 4) ; SW_SHOWNOACTIVATE
+            force := true
+        }
         w := Min(this.width, Max(1, cw - this.gap * 2))
         h := Min(this.height, Max(1, ch - this.gap * 2))
         bx := x + Max(0, cw - w - this.gap), by := y + Max(0, ch - h - this.gap)
