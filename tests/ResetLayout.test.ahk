@@ -247,6 +247,25 @@ RunChecks() {
         Check(group.scroll.max && Win32.Fg() = item.hwnd && wy >= work.top && wy + wh <= bar.y - gap
             , "zoom keeps the active terminal visible after switching to a single column")
 
+        ; Cross the vertical scroll threshold while three columns still fit.
+        width := (Layout.AvailWidth(work, s) - 2 * gap) * 3 // 10
+        height := (bar.y - work.top - 2 * gap) // 2
+        for window in group.floaters {
+            window.w := width, window.h := height
+            window.x := window.y := ""
+        }
+        group.LayoutFloaters(true)
+        group.FocusFloater(group.floaters[4])
+        for step in [1, -1] {
+            group.ZoomFloaters(step)
+            Check((group.scroll.max > 0) = (step > 0), "zoom toggles vertical scrolling")
+            for i, window in group.floaters {
+                WinGetPos &wx, &wy, , , "ahk_id " window.hwnd
+                Check(wx = item.x + Mod(i - 1, 3) * (item.w + gap) && wy = item.y + (i = 4) * (item.h + gap)
+                    , "zoom keeps three columns while revealing the fourth terminal")
+            }
+        }
+
         half := (full - gap) // 2, height := (bar.y - work.top) * 2 // 3
         for i, window in group.floaters
             WinMove work.left, work.top, i <= 2 ? half : half - Layout.Margin(s), height, "ahk_id " window.hwnd
